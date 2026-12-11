@@ -1,0 +1,1155 @@
+import * as THREE from 'three';
+import { M, B, geo, mesh, buildArena, buildCauldron, buildChest, buildKing, buildHero, buildImp, buildSquire, buildBard, shardGeo, shardMat, COL } from './models.js';
+import { audioInit, sfx, musicStart, musicStop, musicTick, setIntensity, setMuted, isMuted } from './audio.js';
+import { DIFFS, roundDef, ATTACKS, CARDS, LINES, pick as pickR } from './content.js';
+
+const params = new URLSearchParams(location.search);
+const DEBUG = params.has('debug');
+const FILM = params.has('film');
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+
+// ---------- seeded randomness (so runs and films repeat) ----------
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+let rng = mulberry32(+(params.get('seed') || Date.now() % 1e9));
+const rand = (a, b) => a + rng() * (b - a);
+const pick = (a) => pickR(a, rng);
+
+// ---------- renderer / scene ----------
+const W = () => innerWidth, WH = () => innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: FILM });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(W(), WH());
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2b1650);
+scene.fog = new THREE.Fog(0x2b1650, 22, 46);
+const camera = new THREE.PerspectiveCamera(40, W() / WH(), 0.1, 100);
+const CAM_BASE = new THREE.Vector3(0.4, 7.6, 15.8), CAM_LOOK = new THREE.Vector3(-0.7, 2.3, 0.5);
+function fitCamera() {
+  camera.aspect = W() / WH();
+  // keep the arena in view on narrow screens
+  camera.fov = camera.aspect < 1.3 ? clamp(40 * 1.3 / camera.aspect, 40, 75) : 40;
+  camera.updateProjectionMatrix(); renderer.setSize(W(), WH());
+}
+addEventListener('resize', fitCamera); fitCamera();
+scene.add(new THREE.HemisphereLight(0xfff0e0, 0x5a3a7a, 1.4));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.3);
+sun.position.set(3, 12, 8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 10, bottom: -8, near: 1, far: 32 }); sun.shadow.camera.updateProjectionMatrix();
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0xb08aff, 0.8); rim.position.set(-6, 5, -6); scene.add(rim);
+
+const arena = buildArena(scene);
+const KX = -2.4, KZ = 0;
+const CAUL = new THREE.Vector3(-6.0, 0, 3.2), CHEST = new THREE.Vector3(-6.9, 0, 0.2);
+const BOUNDS = { x0: -8.3, x1: 7.2, z0: -2.7, z1: 4.8 };
+const cauldron = buildCauldron(scene, CAUL.x, CAUL.z);
+const chest = buildChest(scene, CHEST.x, CHEST.z);
+
+const K = buildKing(); K.king.position.set(KX, 0, KZ); scene.add(K.king);
+const parts = K.parts;
+const PART = { head: K.head, armR: K.armR, armL: K.armL, legR: K.legR, legL: K.legL };
+const kind = (p) => (p.name === 'head' ? 'head' : p.name.startsWith('arm') ? 'arm' : 'leg');
+const HE = buildHero(); scene.add(HE.hero); HE.hero.rotation.y = Math.PI;
+const IM = buildImp(); scene.add(IM.imp); IM.imp.scale.setScalar(1.2);
+const SQ = buildSquire(); scene.add(SQ.g); SQ.g.visible = false; SQ.g.rotation.y = Math.PI;
+const BD = buildBard(); scene.add(BD.g); BD.g.visible = false; BD.g.rotation.y = Math.PI + 0.3;
+
+// cover circle (where the imp hides the King from the hero)
+const coverRing = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.95, 36), B(0xffd23a, { transparent: true, opacity: 0.35, depthWrite: false }));
+coverRing.rotation.x = -Math.PI / 2; coverRing.position.y = 0.04; scene.add(coverRing);
+const coverFill = new THREE.Mesh(new THREE.CircleGeometry(0.78, 36), B(0xffd23a, { transparent: true, opacity: 0.12, depthWrite: false }));
+coverFill.rotation.x = -Math.PI / 2; coverFill.position.y = 0.035; scene.add(coverFill);
+// hero's gaze
+const gazeMat = B(0xfff36a, { transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide });
+const gaze = new THREE.Mesh(new THREE.ConeGeometry(1.4, 1, 20, 1, true), gazeMat); scene.add(gaze);
+// glue beam
+const beam = new THREE.Mesh(geo.cyl(0.07, 0.07, 1, 6), B(0x9dff8a, { transparent: true, opacity: 0.9 })); beam.visible = false; scene.add(beam);
+// landing markers pool
+function makeMarker() {
+  const g = new THREE.Group();
+  const r = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 32), B(0xff3a3a, { transparent: true, opacity: 0.9, depthWrite: false })); r.rotation.x = -Math.PI / 2; g.add(r);
+  const x1 = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.16), B(0xff3a3a, { transparent: true, depthWrite: false })); x1.rotation.set(-Math.PI / 2, 0, Math.PI / 4); g.add(x1);
+  const x2 = x1.clone(); x2.rotation.z = -Math.PI / 4; g.add(x2);
+  const shrink = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 32), B(0xffffff, { transparent: true, opacity: 0.8, depthWrite: false })); shrink.rotation.x = -Math.PI / 2; g.add(shrink);
+  g.position.y = 0.05; g.visible = false; scene.add(g); g.userData.shrink = shrink;
+  return g;
+}
+
+// ---------- DOM helpers ----------
+const worldEl = $('world');
+const _v = new THREE.Vector3();
+function scr(v) { _v.copy(v).project(camera); return [(_v.x * 0.5 + 0.5) * W(), (-_v.y * 0.5 + 0.5) * WH(), _v.z]; }
+const bubbles = {};
+const speakerPos = {
+  king: () => { const p = new THREE.Vector3(KX + 0.3, 5.8 + K.body.position.y, 0); if (PART.head.state !== 'on') p.y -= 1.2; return p; },
+  hero: () => new THREE.Vector3(H.x, 3.5 * HE.hero.scale.y + 0.3, H.z),
+  minion: () => new THREE.Vector3(IM.imp.position.x, 2.0 + (S.cape > 0.5 ? 1.6 : 0), IM.imp.position.z),
+  squire: () => new THREE.Vector3(SQ.g.position.x, 2.2, SQ.g.position.z),
+  bard: () => new THREE.Vector3(BD.g.position.x, 2.9, BD.g.position.z),
+};
+function say(who, text, dur) {
+  if (!text) return;
+  let b = bubbles[who];
+  if (!b) { const el = document.createElement('div'); el.className = 'bubble ' + who; worldEl.appendChild(el); b = bubbles[who] = { el, until: 0 }; }
+  b.el.textContent = text;
+  b.until = S.rt + (dur || clamp(1.6 + text.length * 0.055, 2.2, 4.5));
+  b.el.style.opacity = 1;
+}
+function floatText(text, wp, color = '#fff', size = 52) {
+  const [x, y] = scr(wp); const d = document.createElement('div'); d.className = 'float'; d.textContent = text;
+  d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.color = color; d.style.fontSize = size + 'px'; worldEl.appendChild(d);
+  setTimeout(() => d.remove(), 1150);
+}
+const marks = {};
+function markEl(id, cls) { if (!marks[id]) { const d = document.createElement('div'); d.className = 'mark ' + (cls || ''); worldEl.appendChild(d); marks[id] = d; } return marks[id]; }
+function placeEl(el, wp, minY = 0) { const [x, y, z] = scr(wp); el.style.left = clamp(x, 60, W() - 60) + 'px'; el.style.top = Math.max(minY, y) + 'px'; el.style.display = z < 1 ? 'block' : 'none'; }
+let hintKey = '', hintUntil = 0;
+function hint(html, dur = 4, key, urgent) {
+  const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; el.className = urgent ? 'urgent' : '';
+  hintKey = key || html; hintUntil = S.rt + dur;
+}
+function clearHint(key) { if (!key || hintKey === key) { $('hint').style.display = 'none'; hintKey = ''; } }
+function flash(op = 0.5, col = '#fff') { const f = $('flash'); f.style.background = col; f.style.transition = 'none'; f.style.opacity = op; requestAnimationFrame(() => { f.style.transition = 'opacity .35s'; f.style.opacity = 0; }); }
+
+// ---------- state ----------
+const S = {
+  mode: 'title', diff: DIFFS.normal, round: 1, rt: 0, t: 0, timeScale: 1, slowLeft: 0, shake: 0, punch: 0, punchAt: new THREE.Vector3(),
+  sus: 0, glue: 100, glueMax: 100, spares: 3, carry: [], cape: 0, covering: false, ringPhase: 0, ringTarget: null,
+  mods: {}, cardCount: {}, stats: {}, tut: {}, firstRun: true, endless: false, loseReason: '', modeT: 0,
+};
+const H = { x: 9, z: 0.2, ai: 'enter', t: 0, hp: 100, hpMax: 100, atkT: 3, lookT: 8, stunT: 0, flash: 0, power: null, target: null, def: null, cover: new THREE.Vector3(), walk: 0, lookN: 0, seen: 0 };
+const KS = { ai: 'wait', t: 0, attack: null, chooseT: 0, n: 0, forceSnap: false, flinch: 0, bob: 0, whisperFx: 0 };
+const IS = { x: -1, z: 2.6, vx: 0, vz: 0, dash: 0, dashCd: 0, face: 0, bonkCd: 0, walk: 0 };
+const SQS = { on: false, t: 8, ai: 'idle', stunT: 0, x: 4.4, z: 2.9, target: null };
+const BDS = { on: false, t: 9, ai: 'idle', stunT: 0, x: 5.0, z: -1.5, verseT: 0 };
+const keys = new Set();
+const flyers = []; // parts in the air
+const shards = [];
+
+function resetRun() {
+  const d = S.diff;
+  S.round = 1; S.sus = 0; S.glueMax = 100; S.glue = 100; S.spares = d.spares; S.carry = []; S.endless = false;
+  S.mods = { maxC: 3, glueFix: 1, capeR: 1, speed: 1, dashCd: 0.7, magnet: 1, fall: 1, kingDmg: 1, kingCrack: 1, earT: 1, nap: false };
+  S.cardCount = {};
+  S.stats = { catches: 0, perfects: 0, goods: 0, splats: 0, shatters: 0, pops: 0, snaps: 0, blocks: 0, bonks: 0, t0: S.t };
+  for (const p of parts) { attachPart(p, true); p.cracks = 0; setSpare(p, false); clearGlue(p); }
+  for (const f of flyers) f.marker.visible = false; flyers.length = 0;
+}
+function setSpare(p, on) { p.spare = on; p.boneG.visible = !on; p.spareG.visible = on; }
+function clearGlue(p) { for (const b of p.glueBlobs) b.parent && b.parent.remove(b); p.glueBlobs.length = 0; }
+
+// ---------- parts ----------
+function attachPart(p, silent) {
+  K.king.add(p.g); p.g.position.copy(p.socket); p.g.rotation.set(0, 0, 0); p.g.scale.setScalar(1);
+  p.state = 'on'; p.g.visible = true;
+  if (!silent) { p.cracks = p.spare ? 0 : Math.min(p.cracks, 1); p.flash = 1; }
+}
+function attachedParts() { return parts.filter((p) => p.state === 'on'); }
+function missingParts() { return parts.filter((p) => p.state !== 'on'); }
+function partMid(p) { const v = new THREE.Vector3(); const off = p.name === 'head' ? [0.15, 0.6, 0] : p.name.startsWith('arm') ? [0, -1.1, 0] : [0, -0.5, 0]; v.set(...off); return p.g.localToWorld(v); }
+
+function crackPart(p, amt, src) {
+  if (p.state !== 'on' || amt <= 0) return;
+  const before = Math.floor(p.cracks);
+  p.cracks += amt; p.flash = 1;
+  if (Math.floor(p.cracks) > before) sfx.crack();
+  if (p.cracks >= S.mods.maxC) snapPart(p, src);
+}
+
+function snapPart(p, src) {
+  if (p.state !== 'on') return;
+  S.stats.snaps++;
+  const wp = new THREE.Vector3(); p.g.getWorldPosition(wp);
+  const wq = new THREE.Quaternion(); p.g.getWorldQuaternion(wq);
+  scene.add(p.g); p.g.position.copy(wp); p.g.quaternion.copy(wq);
+  p.state = 'flying'; clearGlue(p);
+  // choose where it lands: reachable but never trivial
+  const tut = S.round === 1 && !S.tut.caught && KS.forceSnap;
+  const T = (tut ? 2.0 : S.diff.fly * rand(0.9, 1.12)) / S.mods.fall;
+  const reach = 5.2 * S.mods.speed * T * (S.diff.key === 'hard' ? 1.05 : 0.85);
+  let tx, tz, tries = 0;
+  do {
+    const a = rand(-Math.PI * 0.9, Math.PI * 0.6);
+    const dist = tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach);
+    tx = IS.x + Math.cos(a) * dist; tz = IS.z + Math.sin(a) * dist * 0.8;
+    tries++;
+  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.6 || Math.hypot(tx - H.x, tz - H.z) < 1.0) && tries < 40);
+  tx = clamp(tx, BOUNDS.x0 + 0.6, BOUNDS.x1 - 0.8); tz = clamp(tz, BOUNDS.z0 + 0.5, BOUNDS.z1 - 0.4);
+  const g = 22;
+  const restY = 0.3;
+  p.vel.set((tx - wp.x) / T, (restY - wp.y + 0.5 * g * T * T) / T, (tz - wp.z) / T);
+  p.spin.set(rand(-8, 8), rand(-8, 8), rand(-8, 8));
+  const marker = makeMarkerCached(); marker.position.set(tx, 0.05, tz); marker.visible = true;
+  flyers.push({ p, t: 0, T, g, marker, land: new THREE.Vector3(tx, 0, tz) });
+  sfx.snap(); S.shake = Math.max(S.shake, 0.5);
+  burst(wp, 14);
+  floatText('SNAP!', wp.clone().add(new THREE.Vector3(0, 0.6, 0)), '#ffe14a', 62);
+  // slow motion: long the first time, a beat after that
+  const first = !S.tut.firstSnap; S.tut.firstSnap = true;
+  slowmo(first ? 1.1 : 0.35, first ? 0.3 : 0.5);
+  S.punch = first ? 1 : 0.4; S.punchAt.copy(wp);
+  if (H.stunT <= 0 && S.mode === 'fight') addSus(5 * S.diff.sus, 'snap');
+  const k = kind(p);
+  later(0.15, () => { if (S.mode === 'fight') say('minion', LINES.minionSnap[k]); });
+  later(0.9, () => { if (S.mode === 'fight' && p.state !== 'on') say('king', pick(LINES.kingSnap[k])); });
+  if (!S.tut.catchHint) { S.tut.catchHint = true; hint('<b>SNAP!</b> Run to the red <b>X</b> and catch the bone before it hits the floor!', 4, 'catch', true); }
+}
+const markerPool = [];
+function makeMarkerCached() { const m = markerPool.find((m) => !m.visible) || (markerPool.push(makeMarker()), markerPool[markerPool.length - 1]); return m; }
+
+function updateFlyers(dt) {
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const f = flyers[i], p = f.p;
+    f.t += dt;
+    p.vel.y -= f.g * dt;
+    p.g.position.addScaledVector(p.vel, dt);
+    p.g.rotation.x += p.spin.x * dt; p.g.rotation.y += p.spin.y * dt; p.g.rotation.z += p.spin.z * dt;
+    const k = clamp(f.t / f.T, 0, 1);
+    f.marker.userData.shrink.scale.setScalar(lerp(2.2, 0.75, k));
+    f.marker.children[0].material.opacity = 0.6 + 0.4 * Math.sin(S.rt * 20);
+    // catch: the imp is under it while it comes down
+    const dx = p.g.position.x - IS.x, dz = p.g.position.z - IS.z;
+    const catchR = 0.95 * S.mods.magnet;
+    const canCarry = S.carry.length < 2;
+    if (p.vel.y < 0 && p.g.position.y < 2.2 && Math.hypot(dx, dz) < catchR && canCarry) {
+      f.marker.visible = false; flyers.splice(i, 1);
+      p.state = 'carried'; S.carry.push(p); S.stats.catches++; if (bubbles.minion) bubbles.minion.until = 0;
+      sfx.catch(); floatText('CAUGHT!', p.g.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#7dff6a', 54);
+      addSus(-8, 'catch');
+      if (!S.tut.caught) { S.tut.caught = true; hint('Now <b>pop it back in</b>: run to the King and press <b>SPACE</b>', 6, 'pop'); }
+      else if (rng() < 0.5) say('king', pick(LINES.kingCatch));
+      continue;
+    }
+    if (p.g.position.y <= 0.25 || f.t > f.T + 0.4) { f.marker.visible = false; flyers.splice(i, 1); shatter(p); }
+  }
+}
+
+function shatter(p) {
+  const wp = p.g.position.clone(); wp.y = 0.3;
+  p.state = 'shattered'; p.g.visible = false; scene.add(p.g);
+  burst(wp, 26, true); sfx.shatter(); S.shake = Math.max(S.shake, 0.45); S.stats.shatters++;
+  floatText('SHATTERED!', wp.clone().add(new THREE.Vector3(0, 1, 0)), '#ff5a5a', 50);
+  if (S.spares <= 0) { lose('bones'); return; }
+  S.spares--;
+  if (H.stunT <= 0) addSus(10 * S.diff.sus, 'shatter');
+  if (!S.tut.shatter) { S.tut.shatter = true; hint(LINES.shatter[kind(p)] + ' <b>(left, by the throne)</b>', 6, 'chest', true); }
+  else hint('Bone shattered! <b>Spare</b> from the chest: ' + S.spares + ' left', 3, 'chest');
+}
+
+function burst(wp, n = 14, big) {
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Mesh(shardGeo, shardMat); s.position.copy(wp);
+    const sc = big ? rand(0.8, 2.2) : rand(0.6, 1.4); s.scale.setScalar(sc);
+    s.userData.v = new THREE.Vector3(rand(-4, 4), rand(2, big ? 9 : 7), rand(-3, 4)); s.userData.life = rand(0.9, 1.6);
+    scene.add(s); shards.push(s);
+  }
+  while (shards.length > 140) { const s = shards.shift(); scene.remove(s); }
+}
+function glueSplat(wp, n = 6) {
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Mesh(shardGeo, glueMat); s.position.copy(wp); s.scale.setScalar(rand(0.7, 1.5));
+    s.userData.v = new THREE.Vector3(rand(-2.5, 2.5), rand(1, 5), rand(-2, 2.5)); s.userData.life = rand(0.5, 0.9); s.userData.glue = true;
+    scene.add(s); shards.push(s);
+  }
+}
+const glueMat = M(0x7dff6a, { emissive: 0x2a9a1a, emissiveIntensity: 0.6 });
+function updateShards(dt) {
+  for (let i = shards.length - 1; i >= 0; i--) {
+    const s = shards[i]; const u = s.userData;
+    u.life -= dt; u.v.y -= 18 * dt; s.position.addScaledVector(u.v, dt);
+    if (s.position.y < 0.05) { s.position.y = 0.05; u.v.multiplyScalar(0.3); }
+    s.rotation.x += dt * 9; s.rotation.z += dt * 6;
+    if (u.life < 0.3) s.scale.multiplyScalar(0.9);
+    if (u.life <= 0) { scene.remove(s); shards.splice(i, 1); }
+  }
+}
+
+function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeScale = Math.min(S.timeScale, scale); }
+
+function addSus(v, why) {
+  if (S.mode !== 'fight') return;
+  if (v > 0) v *= BDS.verseT > 0 ? 2 : 1;
+  S.sus = clamp(S.sus + v, 0, 100);
+  if (S.sus >= 100) lose('sus');
+}
+
+// ---------- game-time scheduler (so slow motion and films stay in sync) ----------
+const timers = [];
+function later(sec, fn) { timers.push({ at: S.t + sec, fn }); }
+function runTimers() { for (let i = timers.length - 1; i >= 0; i--) if (S.t >= timers[i].at) { const f = timers[i].fn; timers.splice(i, 1); f(); } }
+
+// ---------- the King ----------
+function attackAvailable(a) {
+  if (a.key === 'roar') return PART.head.state === 'on';
+  if (a.key === 'swing') return PART.armR.state === 'on' || PART.armL.state === 'on';
+  if (a.key === 'stomp') return PART.legR.state === 'on' && PART.legL.state === 'on';
+}
+function whisper(i) {
+  if (S.mode !== 'fight' || KS.ai !== 'choose') return;
+  const a = ATTACKS[i]; if (!attackAvailable(a)) return;
+  KS.attack = a; KS.ai = 'windup'; KS.t = 0.55; KS.n++;
+  sfx.whisper(); KS.whisperFx = 1;
+  S.tut.whispered = (S.tut.whispered || 0) + 1;
+  if (S.tut.whispered === 1) clearHint('whisper');
+  startAttack();
+}
+function kingSelfPick() {
+  const av = ATTACKS.filter(attackAvailable); if (!av.length) return;
+  KS.attack = pick(av); KS.ai = 'windup'; KS.t = 0.65; KS.n++;
+  say('king', pick(LINES.kingSelf));
+  startAttack();
+}
+function startAttack() {
+  const a = KS.attack;
+  if (S.round === 1 && KS.n === 3 && !S.tut.forced && a.key === 'swing' && PART.armR.state === 'on') { KS.forceSnap = true; S.tut.forced = true; }
+  if (a.key === 'roar') { sfx.roar(); }
+  if (a.key === 'stomp') { /* lift the leg */ }
+  if (!KS.forceSnap) say('king', pick(LINES.kingAttack[a.key]), 1.8);
+  else say('king', 'BEHOLD MY WRATH!', 1.8);
+}
+function resolveAttack() {
+  const a = KS.attack; let dmg = a.dmg * S.mods.kingDmg;
+  const kc = S.diff.kingCrack * S.mods.kingCrack;
+  if (a.key === 'roar') {
+    crackPart(PART.head, 0.85 * kc, 'self');
+    S.shake = Math.max(S.shake, 0.25);
+    stunHero(1.5 * S.mods.earT);
+  } else if (a.key === 'swing') {
+    const arm = PART.armR.state === 'on' ? PART.armR : PART.armL;
+    sfx.swing();
+    if (KS.forceSnap) { KS.forceSnap = true; arm.cracks = Math.max(arm.cracks, S.mods.maxC - 0.95); }
+    crackPart(arm, 1.0 * kc, 'self');
+    if (arm === PART.armL) dmg *= 0.6;
+    KS.forceSnap = false;
+  } else if (a.key === 'stomp') {
+    sfx.stomp(); S.shake = Math.max(S.shake, 0.6);
+    crackPart(PART.legR, 0.6 * kc, 'self'); crackPart(PART.legL, 0.6 * kc, 'self');
+    for (const f of flyers) f.p.vel.y += 1.5;
+  }
+  if (H.ai === 'enter' || H.ai === 'flee') return;
+  H.hp -= dmg; H.flash = 1; sfx.hit();
+  floatText('-' + Math.round(dmg), new THREE.Vector3(H.x, 3.2, H.z), '#ff6a6a', 40);
+  if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
+  H.x = Math.min(H.x + 0.35, 3.4);
+  if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
+  if (H.hp <= 0) winRound();
+}
+function updateKing(dt) {
+  const k = KS;
+  k.t -= dt; k.flinch = Math.max(0, k.flinch - dt * 3); k.whisperFx = Math.max(0, k.whisperFx - dt * 2);
+  if (S.mode !== 'fight') return;
+  if (k.ai === 'wait') { if (H.ai !== 'enter') { k.ai = 'recover'; k.t = 0.6; } return; }
+  if (k.ai === 'choose') {
+    k.chooseT += dt;
+    const patience = S.round === 1 && !S.tut.whispered ? 1e9 : (S.round === 1 ? 6 : 4.5);
+    if (k.chooseT > patience) kingSelfPick();
+    else if (!ATTACKS.some(attackAvailable) && k.chooseT > 1.5 && rng() < dt) say('king', 'mmf! MMF!', 1.5);
+  } else if (k.ai === 'windup') {
+    if (k.t <= 0) { k.ai = 'strike'; k.t = 0.18; }
+  } else if (k.ai === 'strike') {
+    if (k.t <= 0) { resolveAttack(); k.ai = 'recover'; k.t = 0.55; }
+  } else if (k.ai === 'recover') {
+    if (k.t <= 0) { k.ai = 'choose'; k.chooseT = 0; k.attack = null;
+      if (S.round === 1 && !S.tut.whisperHint) { S.tut.whisperHint = true; hint('<b>Whisper</b> the King his next attack: press <b>1</b>, <b>2</b> or <b>3</b> (or click a card)', 60, 'whisper'); } }
+  }
+}
+function animateKing(dt) {
+  const k = KS, body = K.body;
+  const lr = PART.legR.state !== 'on', ll = PART.legL.state !== 'on';
+  const tilt = (lr ? 0.2 : 0) - (ll ? 0.2 : 0);
+  K.king.rotation.x = damp(K.king.rotation.x, tilt, 6, dt);
+  const sink = lr && ll ? -0.95 : (lr || ll ? -0.2 : 0);
+  let jump = 0;
+  if (k.ai === 'windup' && k.attack && k.attack.key === 'stomp') jump = 0.35 * (1 - k.t / 0.55);
+  body.position.y = damp(body.position.y, sink + jump, k.ai === 'strike' ? 30 : 8, dt);
+  const breathe = Math.sin(S.rt * 2.2) * 0.03; body.scale.y = 1 + breathe;
+  K.cape.rotation.x = Math.sin(S.rt * 1.7) * 0.05; K.cape.rotation.z = -0.05 + Math.sin(S.rt * 1.3) * 0.04;
+  K.king.rotation.y = -k.flinch * 0.15;
+  for (const p of parts) {
+    if (p.state !== 'on') continue;
+    p.g.position.copy(p.socket); p.g.position.y += body.position.y;
+    // cracked bones shake, and flash when they are about to go
+    const danger = p.cracks / S.mods.maxC;
+    if (danger > 0.62) { p.g.position.x += Math.sin(S.rt * 60 + p.socket.z) * 0.03 * danger; p.g.position.z += Math.cos(S.rt * 53) * 0.02 * danger; }
+  }
+  const a = k.attack ? k.attack.key : null;
+  const armR = PART.armR, armL = PART.armL, head = PART.head;
+  const swingArm = armR.state === 'on' ? armR : armL;
+  for (const arm of [armR, armL]) {
+    if (arm.state !== 'on') continue;
+    let target = arm === armL ? 0.25 + Math.sin(S.rt * 2) * 0.05 : 0.15 + Math.sin(S.rt * 2 + 1) * 0.05;
+    let rate = 6;
+    if (a === 'swing' && arm === swingArm) {
+      if (k.ai === 'windup') { target = 3.7; rate = 9; }
+      else if (k.ai === 'strike') { target = 1.1; rate = 26; }
+    }
+    if (a === 'roar' && (k.ai === 'windup' || k.ai === 'strike')) { target = 2.2; rate = 8; arm.g.rotation.x = damp(arm.g.rotation.x, (arm === armR ? 1 : -1) * 0.6, 8, dt); }
+    else arm.g.rotation.x = damp(arm.g.rotation.x, 0, 6, dt);
+    if (PART.head.state !== 'on') { target = 1.6 + Math.sin(S.rt * 9 + (arm === armR ? 0 : 2)) * 0.9; rate = 10; }
+    arm.g.rotation.z = damp(arm.g.rotation.z, target, rate, dt);
+  }
+  if (head.state === 'on') {
+    let hr = Math.sin(S.rt * 1.1) * 0.05, jaw = 0;
+    if (a === 'roar' && k.ai === 'windup') { hr = 0.35; jaw = 0.25; }
+    if (a === 'roar' && (k.ai === 'strike' || (k.ai === 'recover' && k.t > 0.25))) { hr = -0.25; jaw = 0.75; }
+    if (k.ai === 'choose' && k.chooseT > 2) hr += Math.sin(S.rt * 3) * 0.04;
+    head.g.rotation.z = damp(head.g.rotation.z, hr, 10, dt);
+    head.jaw.rotation.z = damp(head.jaw.rotation.z, -jaw, 18, dt);
+  }
+  for (const leg of [PART.legR, PART.legL]) {
+    if (leg.state !== 'on') continue;
+    let lt = 0;
+    if (a === 'stomp' && leg === PART.legR) { if (k.ai === 'windup') lt = 1.0; else if (k.ai === 'strike') lt = -0.1; }
+    leg.g.rotation.z = damp(leg.g.rotation.z, lt, k.ai === 'strike' ? 30 : 9, dt);
+  }
+  // visuals: tint, crack lines, glue
+  for (const p of parts) {
+    p.flash = Math.max(0, p.flash - dt * 3);
+    const d = clamp(p.cracks / S.mods.maxC, 0, 1);
+    const pulse = d > 0.62 ? 0.5 + 0.5 * Math.sin(S.rt * 14) : 0;
+    const powered = H.power === p && H.ai === 'windup';
+    for (const m of p.mats) {
+      const base = m.userData.base; if (!base) continue;
+      m.color.copy(base).lerp(_dark, d * 0.45);
+      if (m.emissive) m.emissive.setRGB(pulse * 0.6 + p.flash * 0.4 + (powered ? 0.5 + 0.5 * Math.sin(S.rt * 22) : 0) * 0.8, pulse * 0.05 + p.flash * 0.4 + (powered ? 0.3 : 0), p.flash * 0.3);
+    }
+    const n = Math.floor(clamp(p.cracks, 0, 99) / S.mods.maxC * (p.crackLines.length + 0.99));
+    p.crackLines.forEach((c, i) => (c.visible = i < n));
+  }
+}
+const _dark = new THREE.Color(0x8a6a4a);
+
+// ---------- Sir Brannoc ----------
+function heroScale() { return Math.min(1.5, 1 + 0.06 * (S.round - 1)); }
+function stunHero(sec) {
+  if (H.ai === 'enter' || H.ai === 'flee' || H.ai === 'noticed') return;
+  const wasLook = H.ai === 'look' || H.ai === 'look-tell', wasPower = H.ai === 'windup' && H.power;
+  H.ai = 'stun'; H.t = sec; H.stunT = sec; H.power = null;
+  say('hero', pick(LINES.heroStun), 1.6);
+  if (wasLook) floatText('LOOK CANCELLED', new THREE.Vector3(H.x, 4, H.z), '#ffd23a', 30);
+  if (wasPower) floatText('STRIKE CANCELLED', new THREE.Vector3(H.x, 4, H.z), '#ffd23a', 30);
+}
+function chooseCover() {
+  const mirror = H.def.mirror && (H.lookN % 2 === 1);
+  if (mirror) {
+    const spots = [[KX - 1.6, 2.4], [KX + 1.9, 2.9], [KX + 0.4, 3.6]];
+    const s = pick(spots); H.cover.set(s[0], 0, s[1]); H.mirrorLook = true;
+  } else { H.cover.set(KX + (H.x - KX) * 0.48, 0, 0.55); H.mirrorLook = false; }
+}
+function startLook(fromSquire) {
+  if (!['idle', 'stagger'].includes(H.ai)) return false;
+  H.ai = 'look-tell'; H.t = fromSquire ? 0.8 : 1.0; H.lookN++;
+  chooseCover();
+  sfx.look();
+  if (H.mirrorLook) say('hero', pick(LINES.mirror), 1.6); else say('hero', pick(LINES.heroLook), 1.4);
+  if (!S.tut.lookHint) { S.tut.lookHint = true; hint('The hero is about to <b>LOOK</b>! Stand in the <b>gold circle</b> to hide the King behind your cape', 5, 'look', true); }
+  else if (H.mirrorLook && !S.tut.mirrorHint) { S.tut.mirrorHint = true; hint('<b>Mirror shield!</b> The hiding spot moves. Find the gold circle!', 4, 'mirror', true); }
+  return true;
+}
+function exposure() {
+  // what the hero would see right now
+  let v = 0, what = null;
+  for (const p of parts) {
+    if (p.state !== 'on') { v += kind(p) === 'head' ? 26 : 15; what = what || 'missing'; }
+    else if (p.cracks >= 2) { v += 4; what = what || 'crack'; }
+    if (p.state === 'on' && p.spare) { v += 3; what = what || 'spare'; }
+  }
+  return { v, what };
+}
+function updateHero(dt) {
+  const h = H; h.t -= dt; h.flash = Math.max(0, h.flash - dt * 3); h.stunT = Math.max(0, h.stunT - dt);
+  const home = KX + 4.4;
+  if (S.mode === 'won' || h.ai === 'flee') {
+    h.x += dt * 8; h.y = (h.y || 0) + (h.vy || 0) * dt; h.vy = (h.vy || 0) - 20 * dt; if (h.y < 0) { h.y = 0; h.vy = 0; }
+    HE.rig.rotation.z += dt * 7; return;
+  }
+  if (S.mode !== 'fight') return;
+  const d = h.def;
+  if (h.ai === 'enter') {
+    h.x = damp(h.x, home, 2.4, dt); h.walk += dt * 9;
+    if (Math.abs(h.x - home) < 0.15) { h.ai = 'idle'; h.atkT = 2.2; h.lookT = rand(...d.look) + (S.round === 1 ? 6 : 0); }
+    return;
+  }
+  if (h.ai === 'idle') {
+    h.x = damp(h.x, home, 4, dt);
+    h.atkT -= dt; h.lookT -= dt;
+    if (h.lookT <= 0) { h.lookT = rand(...d.look) * (BDS.verseT > 0 ? 0.6 : 1); startLook(false); }
+    else if (h.atkT <= 0) {
+      h.atkT = d.atk * S.diff.heroAtk * rand(0.85, 1.15);
+      const at = attachedParts(); if (!at.length) return;
+      h.n = (h.n || 0) + 1;
+      h.power = d.power && h.n % 3 === 0 ? pick(at) : null;
+      h.target = h.power || weightedPart(at);
+      h.ai = 'windup'; h.t = h.power ? 1.6 : 0.5;
+      if (h.power) {
+        say('hero', pick(LINES.heroPower).replace('{B}', kind(h.power).toUpperCase()), 1.8);
+        if (!S.tut.powerHint) { S.tut.powerHint = true; hint('<b>POWER STRIKE</b> on the flashing bone! <b>Glue it</b> or <b>ROAR</b> (1) to stun him', 5, 'power', true); }
+      } else if (rng() < 0.2) say('hero', pick(LINES.heroAttack), 1.2);
+    }
+  } else if (h.ai === 'windup') {
+    if (h.t <= 0) { h.ai = 'lunge'; h.t = 0.2; }
+  } else if (h.ai === 'lunge') {
+    h.x = damp(h.x, KX + 2.4, 18, dt);
+    if (h.t <= 0) {
+      const tgt = h.target && h.target.state === 'on' ? h.target : weightedPart(attachedParts());
+      if (tgt) crackPart(tgt, (h.power ? 1.7 : d.crack) * S.diff.heroCrack, 'hero');
+      sfx.heroHit(); KS.flinch = 1; S.shake = Math.max(S.shake, h.power ? 0.4 : 0.15);
+      h.power = null; h.ai = 'back'; h.t = 0.35;
+    }
+  } else if (h.ai === 'back' || h.ai === 'stagger') {
+    h.x = damp(h.x, home, 6, dt); if (h.t <= 0) h.ai = 'idle';
+  } else if (h.ai === 'stun') {
+    if (h.t <= 0) { h.ai = 'idle'; h.lookT = Math.max(h.lookT, 2.5); }
+  } else if (h.ai === 'look-tell') {
+    if (h.t <= 0) { h.ai = 'look'; h.t = 1.9 * (BDS.verseT > 0 ? 1.4 : 1); h.seen = 0; h.blockedSaid = false; }
+  } else if (h.ai === 'look') {
+    const ex = exposure();
+    if (S.covering) {
+      if (!h.blockedSaid) { h.blockedSaid = true; S.stats.blocks++; say('hero', pick(LINES.heroBlocked), 1.8); if (ex.v > 0) floatText('BLOCKED!', new THREE.Vector3(IS.x, 2.6, IS.z), '#ffd23a', 40); }
+    } else if (ex.v > 0) {
+      addSus(ex.v * dt * S.diff.sus, 'look'); h.seen += dt;
+      if (h.seen > 0.3 && !h.seenSaid) { h.seenSaid = true; say('hero', pick(LINES.heroSees[ex.what] || LINES.heroSees.missing), 2); }
+    }
+    if (h.t <= 0) {
+      if (!h.seenSaid && !S.covering && ex.v === 0) { addSus(-4, 'clean'); }
+      h.seenSaid = false; h.ai = 'idle'; h.atkT = Math.min(h.atkT, 0.8);
+    }
+  }
+  // passive suspicion from missing bones (he is not blind)
+  if (h.ai !== 'stun' && !h.ai.startsWith('look')) {
+    let pv = 0;
+    for (const p of parts) if (p.state !== 'on') pv += kind(p) === 'head' ? 3.2 : 1.7;
+    if (pv > 0) addSus(pv * dt * S.diff.sus, 'passive');
+    else S.sus = Math.max(0, S.sus - 2.5 * dt);
+  }
+}
+function weightedPart(at) {
+  if (!at.length) return null;
+  const w = (p) => (kind(p) === 'head' ? 1 : kind(p) === 'arm' ? 1.4 : 1.2);
+  let tot = at.reduce((s, p) => s + w(p), 0), r = rng() * tot;
+  for (const p of at) if ((r -= w(p)) < 0) return p;
+  return at[0];
+}
+function animateHero(dt) {
+  const h = H; const sc = heroScale();
+  HE.hero.position.set(h.x, h.y || 0, h.z); HE.hero.scale.setScalar(sc);
+  for (const m of HE.mats) if (m.emissive) m.emissive.setRGB(h.flash * 0.8, 0, 0);
+  const walking = h.ai === 'enter' || h.ai === 'back';
+  if (walking) h.walk += dt * 10;
+  HE.legs[0].rotation.z = walking ? Math.sin(h.walk) * 0.5 : 0; HE.legs[1].rotation.z = walking ? -Math.sin(h.walk) * 0.5 : 0;
+  let arm = 0.3 + Math.sin(S.rt * 3) * 0.1, shield = 0.2, lean = 0, headY = 0;
+  if (h.ai === 'windup') { arm = h.power ? 3.6 : 3.2; lean = -0.1; }
+  if (h.ai === 'lunge') { arm = 1.0; lean = 0.25; }
+  if (h.ai === 'stagger') { lean = -0.3; }
+  if (h.ai === 'stun') { lean = -0.15 + Math.sin(S.rt * 8) * 0.1; arm = -0.2; shield = -0.2; HE.headG.rotation.x = Math.sin(S.rt * 6) * 0.3; } else HE.headG.rotation.x = 0;
+  if (h.ai === 'look-tell' || h.ai === 'look') { shield = h.mirrorLook ? 2.4 : 1.2; lean = 0.15; headY = Math.sin(S.rt * 4) * 0.15; }
+  if (h.ai === 'enter' && S.round > 1) arm = 2.6 + Math.sin(S.rt * 9) * 0.3;
+  HE.armS.rotation.z = damp(HE.armS.rotation.z, arm, h.ai === 'lunge' ? 26 : 10, dt);
+  HE.armH.rotation.z = damp(HE.armH.rotation.z, shield, 8, dt);
+  HE.torso.rotation.z = damp(HE.torso.rotation.z, lean, 10, dt);
+  HE.headG.rotation.y = headY;
+  HE.mirror.visible = !!(h.def && h.def.mirror);
+  const eyeGlow = h.ai === 'look' || h.ai === 'look-tell';
+  for (const e of HE.eyes) { e.material.color.setHex(eyeGlow ? 0xfff36a : 0x1d1030); e.scale.setScalar(eyeGlow ? 1.6 : 1); }
+  HE.plume.material.color.setHSL((S.round * 0.13) % 1, 0.8, 0.55);
+  if (S.mode !== 'won' && h.ai !== 'flee') HE.rig.rotation.z = damp(HE.rig.rotation.z, 0, 10, dt);
+}
+
+// ---------- the imp (you) ----------
+function nearKing() { return Math.hypot(IS.x - KX, IS.z - KZ) < 2.7; }
+function inCover() {
+  const r = 0.95 * S.mods.capeR;
+  return Math.hypot(IS.x - H.cover.x, IS.z - H.cover.z) < r;
+}
+function glueTarget() {
+  const at = attachedParts().filter((p) => p.cracks >= 0.3);
+  if (!at.length) return null;
+  if (H.power && H.power.state === 'on' && H.ai === 'windup' && H.power.cracks >= 0.3) return H.power;
+  return at.reduce((a, b) => (b.cracks > a.cracks ? b : a));
+}
+function actionPress() {
+  if (S.mode !== 'fight') return;
+  // 1) carrying a bone next to the King: pop it in
+  if (S.carry.length && nearKing()) {
+    const p = S.carry.shift();
+    attachPart(p); S.stats.pops++; if (bubbles.minion) bubbles.minion.until = 0;
+    sfx.pop(); S.shake = Math.max(S.shake, 0.25);
+    floatText('POP!', partMid(p), '#7dff6a', 62);
+    if (p.spare) say('king', LINES.kingSpare[kind(p)]); else say('king', pick(LINES.kingPop));
+    addSus(-5, 'pop');
+    clearHint('pop');
+    if (S.round === 1 && !S.tut.popped) { S.tut.popped = true; later(2.5, () => { if (S.mode === 'fight' && H.ai === 'idle') { H.lookT = 0; } }); }
+    return;
+  }
+  // 2) next to the King: glue on the beat
+  if (nearKing() && S.ringTarget) {
+    if (S.glue < 8) { hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); sfx.splat(); return; }
+    S.glue -= 10;
+    const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
+    const p = S.ringTarget; const wp = partMid(p);
+    let q;
+    if (d < 0.07) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp, '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
+    else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp, '#c8ffb8', 36); addGlueBlob(p); }
+    else { q = 0; S.stats.splats++; floatText('SPLAT', wp, '#88aa66', 30); }
+    if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
+    S.ringPhase = 0; S.beamT = 0.18;
+    S.tut.glued = true; clearHint('glue1');
+    return;
+  }
+  // 3) anywhere else: dash
+  dash();
+}
+function dash() {
+  if (S.mode !== 'fight' || IS.dashCd > 0) return;
+  IS.dash = 0.17; IS.dashCd = S.mods.dashCd; sfx.dash();
+}
+const glueBlobGeo = new THREE.IcosahedronGeometry(0.11, 0);
+function addGlueBlob(p) {
+  if (p.glueBlobs.length >= 6) return;
+  const lines = p.crackLines.filter((c) => c.visible); const src = lines.length ? pick(lines) : pick(p.crackLines);
+  const b = new THREE.Mesh(glueBlobGeo, glueMat); b.position.copy(src.position); b.scale.set(1.4, 0.7, 1.2); b.rotation.set(rng() * 3, rng() * 3, 0);
+  p.g.add(b); p.glueBlobs.push(b);
+}
+function updateImp(dt) {
+  let ix = 0, iz = 0;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) iz -= 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) iz += 1;
+  ix += touch.x; iz += touch.y;
+  if (bot.on) { const b = botMove(); ix = b[0]; iz = b[1]; }
+  const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
+  const sp = 5.4 * S.mods.speed * (S.carry.length ? 0.92 : 1);
+  IS.dash -= dt; IS.dashCd -= dt;
+  const tvx = ix * sp, tvz = iz * sp;
+  IS.vx = damp(IS.vx, tvx, 14, dt); IS.vz = damp(IS.vz, tvz, 14, dt);
+  let mx = IS.vx, mz = IS.vz;
+  if (IS.dash > 0) { const dl = Math.hypot(IS.vx, IS.vz) || 1; const dx = len > 0.1 ? ix : Math.cos(IS.face), dz = len > 0.1 ? iz : -Math.sin(IS.face); const n = Math.hypot(dx, dz) || 1; mx = (dx / n) * 15; mz = (dz / n) * 15; }
+  IS.x = clamp(IS.x + mx * dt, BOUNDS.x0, BOUNDS.x1); IS.z = clamp(IS.z + mz * dt, BOUNDS.z0, BOUNDS.z1);
+  // don't walk through the King, the hero, the cauldron or the chest
+  for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CAUL.x, CAUL.z, 0.95], [CHEST.x, CHEST.z, 0.95]]) {
+    const dx = IS.x - cx, dz = IS.z - cz, d = Math.hypot(dx, dz);
+    if (d < r && d > 0.001) { IS.x = cx + (dx / d) * r; IS.z = cz + (dz / d) * r; }
+  }
+  if (Math.hypot(mx, mz) > 0.5) IS.face = Math.atan2(-mz, mx);
+  if (S.mode !== 'fight') return;
+  // refill glue
+  if (Math.hypot(IS.x - CAUL.x, IS.z - CAUL.z) < 1.55 && S.glue < S.glueMax) {
+    S.glue = Math.min(S.glueMax, S.glue + 75 * dt);
+    if ((S.slurpT = (S.slurpT || 0) - dt) < 0) { S.slurpT = 0.3; sfx.slurp(); }
+    clearHint('glue');
+  }
+  // spares from the chest
+  const shattered = parts.filter((p) => p.state === 'shattered');
+  if (shattered.length && Math.hypot(IS.x - CHEST.x, IS.z - CHEST.z) < 1.6) {
+    while (shattered.length && S.carry.length < 2) {
+      const p = shattered.shift(); setSpare(p, true); p.cracks = 0; p.g.visible = true; p.state = 'carried'; S.carry.push(p); sfx.catch();
+      floatText('SPARE!', new THREE.Vector3(CHEST.x, 2, CHEST.z), '#fff1d6', 40);
+      clearHint('chest');
+      if (!S.tut.spareHint) { S.tut.spareHint = true; hint('Got a spare! <b>Pop it in</b>: SPACE next to the King', 4, 'pop'); }
+    }
+  }
+  // bonk sidekicks with a dash
+  if (IS.dash > -0.05) {
+    if (SQS.on && SQS.stunT <= 0 && Math.hypot(IS.x - SQS.x, IS.z - SQS.z) < 1.0) { SQS.stunT = 8; SQS.ai = 'idle'; sfx.bonk(); S.stats.bonks++; say('squire', pick(LINES.squireBonk)); floatText('BONK!', new THREE.Vector3(SQS.x, 2, SQS.z), '#ffd23a', 44); clearHint('squire'); }
+    if (BDS.on && BDS.stunT <= 0 && Math.hypot(IS.x - BDS.x, IS.z - BDS.z) < 1.0) { BDS.stunT = 10; BDS.verseT = 0; sfx.bonk(); S.stats.bonks++; say('bard', pick(LINES.bardBonk)); floatText('BONK!', new THREE.Vector3(BDS.x, 2.4, BDS.z), '#ffd23a', 44); clearHint('bard'); }
+  }
+  // the cape
+  const looking = H.ai === 'look' || H.ai === 'look-tell';
+  S.covering = looking && inCover();
+  S.cape = damp(S.cape, S.covering ? 1 : 0, 12, dt);
+  if (S.covering && !S.wasCovering) { sfx.cape(); if (rng() < 0.5) say('minion', pick(LINES.minionCover), 1.6); }
+  S.wasCovering = S.covering;
+  // glue ring timing
+  S.ringTarget = nearKing() && !S.carry.length ? glueTarget() : null;
+  if (S.ringTarget) { S.ringPhase += dt / 0.85; if (S.ringPhase > 1.0) S.ringPhase = 0; }
+  else S.ringPhase = 0;
+  if (S.ringTarget && !S.tut.glued && !S.tut.glueHint) { S.tut.glueHint = true; hint('Cracks! Press <b>SPACE</b> when the white ring <b>closes on the green ring</b>', 8, 'glue1'); }
+  if (S.glue < 20 && !S.tut.lowGlue) { S.tut.lowGlue = true; hint('Glue is low. Refill at the <b>green cauldron</b>', 4, 'glue'); }
+}
+function animateImp(dt) {
+  const g = IM.imp; g.position.set(IS.x, 0, IS.z);
+  g.rotation.y = damp(g.rotation.y, S.covering ? Math.atan2(-(H.x - IS.x) * 0 - 0, 1) + Math.atan2(-(H.z - IS.z), H.x - IS.x) : IS.face, 14, dt);
+  const moving = Math.hypot(IS.vx, IS.vz) > 0.5;
+  IS.walk += dt * (moving ? 16 : 3);
+  IM.rig.position.y = moving ? Math.abs(Math.sin(IS.walk)) * 0.16 : Math.sin(IS.walk) * 0.03;
+  IM.feet[0].position.x = 0.03 + (moving ? Math.sin(IS.walk) * 0.12 : 0); IM.feet[1].position.x = 0.03 - (moving ? Math.sin(IS.walk) * 0.12 : 0);
+  IM.wings.forEach((w, i) => (w.rotation.y = Math.sin(S.rt * 18 + i * 3) * (IS.dash > 0 ? 0.9 : 0.3)));
+  IM.rig.rotation.z = IS.dash > 0 ? -0.5 : damp(IM.rig.rotation.z, moving ? -0.15 : 0, 10, dt);
+  IS.brushT = Math.max(0, (IS.brushT || 0) - dt);
+  IM.brush.rotation.z = -0.5 + (IS.brushT > 0 ? -1.4 * Math.sin(IS.brushT * 25) : 0);
+  IM.capeG.visible = S.cape > 0.03; IM.capeG.scale.set(1, Math.max(0.01, S.cape), Math.max(0.01, S.cape));
+  IM.ring.material.color.setHex(S.ringTarget ? 0x7dff6a : S.carry.length ? 0xffd23a : 0x7dff6a);
+  IM.ring.material.opacity = nearKing() && (S.ringTarget || S.carry.length) ? 0.95 : 0.5;
+  // carried bones bob above the imp's head
+  S.carry.forEach((p, i) => {
+    if (p.g.parent !== scene) scene.add(p.g);
+    p.g.visible = true;
+    p.g.position.set(IS.x, 1.5 + i * 0.7 + Math.sin(S.rt * 6 + i) * 0.06, IS.z);
+    p.g.rotation.set(0, S.rt * 2, Math.PI / 2 + Math.sin(S.rt * 4) * 0.2);
+    p.g.scale.setScalar(0.62);
+  });
+}
+
+// ---------- squire & bard ----------
+function updateSidekicks(dt) {
+  SQS.stunT = Math.max(0, SQS.stunT - dt); BDS.stunT = Math.max(0, BDS.stunT - dt); BDS.verseT = Math.max(0, BDS.verseT - dt);
+  if (S.mode !== 'fight' || H.ai === 'enter') return;
+  if (SQS.on && SQS.stunT <= 0) {
+    SQS.t -= dt;
+    if (SQS.ai === 'idle' && SQS.t <= 0) {
+      const at = attachedParts(); const worst = missingParts()[0] || (at.length ? at.reduce((a, b) => (b.cracks > a.cracks ? b : a)) : null);
+      if (worst && (worst.state !== 'on' || worst.cracks >= 1)) {
+        SQS.ai = 'point'; SQS.t = 1.2; SQS.target = worst;
+        say('squire', pick(LINES.squirePoint).replace('{B}', kind(worst).toUpperCase()), 1.8);
+        if (!S.tut.squireHint) { S.tut.squireHint = true; hint('The <b>squire</b> points out cracks! <b>Dash into him</b> (SHIFT, or SPACE away from the King) to bonk him', 6, 'squire', true); }
+      } else SQS.t = 2;
+    } else if (SQS.ai === 'point' && SQS.t <= 0) { SQS.ai = 'idle'; SQS.t = rand(7, 10); if (!startLook(true)) H.lookT = Math.min(H.lookT, 0.6); }
+  }
+  if (BDS.on && BDS.stunT <= 0) {
+    BDS.t -= dt;
+    if (BDS.t <= 0 && BDS.verseT <= 0) {
+      BDS.verseT = 4; BDS.t = rand(9, 12);
+      say('bard', pick(LINES.bardVerse), 3.8);
+      if (!S.tut.bardHint) { S.tut.bardHint = true; hint('While the <b>bard</b> sings, suspicion rises <b>twice as fast</b>. Dash into him!', 6, 'bard', true); }
+    }
+  }
+}
+function animateSidekicks(dt) {
+  SQ.g.visible = SQS.on; BD.g.visible = BDS.on;
+  if (SQS.on) {
+    SQ.g.position.set(SQS.x, 0, SQS.z);
+    SQ.rig.rotation.z = damp(SQ.rig.rotation.z, SQS.stunT > 0 ? -1.4 : 0, 8, dt);
+    SQ.rig.position.y = SQS.stunT > 0 ? 0.25 : Math.abs(Math.sin(S.rt * (SQS.ai === 'point' ? 12 : 3))) * 0.08;
+    SQ.arm.rotation.z = damp(SQ.arm.rotation.z, SQS.ai === 'point' ? 1.7 : 0.1, 12, dt);
+    if (SQS.stunT > 0) placeEl(markEl('sqstar'), new THREE.Vector3(SQS.x, 1.2, SQS.z)), (markEl('sqstar').textContent = '✦✧✦');
+    else if (marks.sqstar) marks.sqstar.style.display = 'none';
+  } else if (marks.sqstar) marks.sqstar.style.display = 'none';
+  if (BDS.on) {
+    BD.g.position.set(BDS.x, 0, BDS.z);
+    BD.rig.rotation.z = damp(BD.rig.rotation.z, BDS.stunT > 0 ? -1.4 : 0, 8, dt);
+    BD.rig.position.y = BDS.stunT > 0 ? 0.3 : (BDS.verseT > 0 ? Math.abs(Math.sin(S.rt * 8)) * 0.15 : 0);
+    BD.lute.rotation.z = -0.9 + (BDS.verseT > 0 ? Math.sin(S.rt * 16) * 0.15 : 0);
+    BD.lute.visible = BDS.stunT <= 0;
+    const nm = markEl('notes'); if (BDS.verseT > 0) { placeEl(nm, new THREE.Vector3(BDS.x + Math.sin(S.rt * 3) * 0.4, 3.0 + (S.rt % 1) * 0.6, BDS.z)); nm.textContent = '♪ ♫'; nm.style.color = '#ff8ad8'; } else nm.style.display = 'none';
+  } else if (marks.notes) marks.notes.style.display = 'none';
+}
+
+// ---------- flow ----------
+function setupRound() {
+  timers.length = 0;
+  const d = H.def = roundDef(S.round);
+  H.hpMax = H.hp = Math.round(d.hp * S.diff.hp);
+  H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lookN = 0; H.n = 0; H.flash = 0;
+  HE.rig.rotation.set(0, 0, 0);
+  chooseCover();
+  KS.ai = 'wait'; KS.attack = null; KS.n = 0; KS.forceSnap = false;
+  SQS.on = !!d.squire; SQS.stunT = 0; SQS.ai = 'idle'; SQS.t = rand(6, 8);
+  BDS.on = !!d.bard; BDS.stunT = 0; BDS.verseT = 0; BDS.t = rand(6, 8);
+  for (const f of flyers) { f.marker.visible = false; if (f.p.state === 'flying') { f.p.state = 'shattered'; f.p.g.visible = false; } } flyers.length = 0;
+  // between rounds the Royal Infirmary puts him back together
+  for (const p of parts) { if (p.state !== 'on') attachPart(p, true); }
+  S.carry = [];
+  if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.6);
+  S.sus = Math.max(0, S.sus * 0.35);
+  S.mode = 'fight'; S.modeT = 0;
+  $('heroName').textContent = 'ROUND ' + S.round + ' · SIR BRANNOC ' + d.title.toUpperCase();
+  later(0.4, () => say('hero', d.intro, 3.2));
+  later(1.6, () => say('king', d.king, 3));
+  if (S.round === 3) later(2.6, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
+  if (S.round === 5) later(2.6, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
+  if (S.round > 1) clearHint();
+  updateTray(true);
+}
+function startRun(diffKey) {
+  S.diff = DIFFS[diffKey] || DIFFS.normal;
+  rng = mulberry32(+(params.get('seed') || ((Date.now() % 1e9) | 0)));
+  resetRun();
+  S.tut = S.firstRun ? {} : { whisperHint: true, whispered: 1, glueHint: true, glued: true, catchHint: true, caught: true, lookHint: true, firstSnap: true, forced: true, popped: true, lowGlue: true, shatter: false, spareHint: false };
+  S.firstRun = false; S.loseReason = '';
+  closeOverlay(); $('hud').classList.remove('hidden');
+  audioInit(); musicStart();
+  setupRound();
+}
+function winRound() {
+  S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
+  sfx.win(); flash(0.35, '#ffd23a');
+  say('hero', pick(LINES.heroFlee), 2.6);
+  later(0.8, () => say('king', pick(LINES.kingWin), 3));
+  for (const f of flyers) f.marker.visible = false;
+  const rt = Math.round(S.t - (S.roundStartT || S.t));
+  (S.hist = S.hist || []).push({ r: S.round, sus: Math.round(S.sus), spares: S.spares });
+  saveBest();
+  later(2.6, () => { if (S.round >= 8 && !S.endless) showVictory(); else showCards(); });
+}
+function lose(reason) {
+  if (S.mode !== 'fight') return;
+  S.mode = 'lose'; S.modeT = 0; S.loseReason = reason;
+  sfx.lose(); flash(0.6, '#ff2a2a'); slowmo(1.2, 0.25);
+  H.ai = 'noticed';
+  if (reason === 'sus') { say('hero', LINES.heroNoticed, 4); later(1.0, () => say('king', '...MINION. WHAT DID YOU DO.', 3)); }
+  else { say('king', 'MINION... I AM OUT OF BONES.', 4); later(1.0, () => say('hero', 'Is the Dark Lord... a pile?', 3)); }
+  saveBest();
+  later(2.2, showLose);
+}
+function saveBest() {
+  try { const k = 'dkbb_best_' + S.diff.key; const b = +(localStorage.getItem(k) || 0); const v = S.mode === 'won' ? S.round : S.round - 1; if (v > b) localStorage.setItem(k, v); } catch (e) {}
+}
+function bestFor(k) { try { return +(localStorage.getItem('dkbb_best_' + k) || 0); } catch (e) { return 0; } }
+
+// ---------- overlays ----------
+const ov = $('overlay');
+function closeOverlay() { ov.innerHTML = ''; }
+let titleSel = 'normal';
+function showTitle() {
+  S.mode = 'title'; $('hud').classList.add('hidden');
+  const dcard = (k) => { const d = DIFFS[k]; const b = bestFor(k); return '<div class="diff ' + (k === titleSel ? 'sel' : '') + '" data-k="' + k + '"><div class="n">' + d.name + '</div><div class="t">' + d.blurb + '</div>' + (b ? '<div class="best">Best: round ' + b + (b >= 8 ? ' ★' : '') + '</div>' : '') + '</div>'; };
+  ov.innerHTML = '<div class="card0"><h1>THE DEMON KING<br>HAS BRITTLE BONES</h1>' +
+    '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Keep him in one piece, and never let the hero notice.</p>' +
+    '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
+    '<div class="how"><div>WASD / ARROWS</div><div>run</div><div>1 2 3</div><div>whisper his next attack: ROAR · SWING · STOMP</div><div>SPACE by the King</div><div>glue cracks on the beat · pop a bone back in</div><div>red X</div><div>catch a snapped bone before it shatters</div><div>gold circle</div><div>hide him from the hero when he LOOKS</div><div>SHIFT</div><div>dash (bonk sidekicks)</div></div>' +
+    '<div class="go">PRESS SPACE TO SERVE YOUR LIEGE</div><p class="sub">M mute · P pause · works with a mouse too</p></div>';
+  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { titleSel = el.dataset.k; audioInit(); startRun(titleSel); }));
+}
+let offered = [];
+function showCards() {
+  S.mode = 'cards'; musicStop();
+  const pool = CARDS.filter((c) => !c.max || (S.cardCount[c.id] || 0) < c.max);
+  offered = [];
+  while (offered.length < 3 && pool.length) offered.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  const next = roundDef(S.round + 1);
+  ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>Pick one gift from the Royal Infirmary (<span class="k">1</span><span class="k">2</span><span class="k">3</span> or click)</p><div class="cards">' +
+    offered.map((c, i) => '<div class="c" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + c.icon + '</div><div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
+  ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => chooseCard(+el.dataset.i)));
+}
+function applyCard(c) {
+  S.cardCount[c.id] = (S.cardCount[c.id] || 0) + 1;
+  const m = S.mods;
+  switch (c.id) {
+    case 'calcium': m.maxC += 1; break;
+    case 'glue': m.glueFix *= 1.5; S.glueMax *= 1.3; S.glue = S.glueMax; break;
+    case 'femur': S.spares += 2; break;
+    case 'cape': m.capeR *= 1.4; break;
+    case 'sneakers': m.speed *= 1.2; m.dashCd *= 0.7; break;
+    case 'magnet': m.magnet *= 2; break;
+    case 'molasses': m.fall *= 0.8; break;
+    case 'pep': m.kingDmg *= 1.35; m.kingCrack *= 1.15; break;
+    case 'ears': m.earT *= 2; break;
+    case 'marrow': for (const p of parts) p.cracks = 0; S.sus = 0; break;
+    case 'nap': m.nap = true; S.glueMax *= 1.2; S.glue = S.glueMax; break;
+  }
+}
+function chooseCard(i) {
+  if (S.mode !== 'cards' || !offered[i]) return;
+  applyCard(offered[i]); sfx.card();
+  closeOverlay(); S.round++; musicStart(); setupRound();
+}
+function statsHtml() {
+  const st = S.stats; const mins = Math.floor((S.t - st.t0) / 60), secs = Math.floor((S.t - st.t0) % 60);
+  return '<div class="stats"><div>Rounds won</div><div>' + (S.mode === 'lose' ? S.round - 1 : S.round) + '</div><div>Bones caught mid-air</div><div>' + st.catches + '</div><div>Perfect glue dabs</div><div>' + st.perfects + '</div><div>Bones popped back in</div><div>' + st.pops + '</div><div>Hero looks blocked</div><div>' + st.blocks + '</div><div>Sidekicks bonked</div><div>' + st.bonks + '</div><div>Bones shattered</div><div>' + st.shatters + '</div><div>Time</div><div>' + mins + ':' + String(secs).padStart(2, '0') + '</div></div>';
+}
+function showLose() {
+  musicStop();
+  const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'The King ran out of spare bones.';
+  ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p>' + statsHtml() +
+    '<div><span class="btn" id="bRetry">R · TRY AGAIN</span><span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
+  $('bRetry').onclick = () => startRun(S.diff.key); $('bMenu').onclick = showTitle;
+}
+function showVictory() {
+  S.mode = 'victory'; musicStop(); sfx.win();
+  ov.innerHTML = '<div class="card0"><h1>LONG LIVE THE KING!</h1><p>Sir Brannoc hangs up his sword and opens a bakery.<br>The Demon King never found out how close it was. <i>You</i> know.</p>' + statsHtml() +
+    '<p class="sub">Difficulty: ' + S.diff.name + '</p><div><span class="btn" id="bEndless">ENTER · KEEP GOING (ENDLESS)</span><span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
+  $('bEndless').onclick = goEndless; $('bMenu').onclick = showTitle;
+}
+function goEndless() { S.endless = true; showCards(); }
+let paused = false;
+function togglePause() {
+  if (S.mode !== 'fight') return;
+  paused = !paused;
+  if (paused) { ov.innerHTML = '<div class="card0"><h1>PAUSED</h1><p>The King is having a little sit-down.</p><div><span class="btn" id="bRes">P · RESUME</span><span class="btn alt" id="bMenu">MENU</span></div></div>'; $('bRes').onclick = togglePause; $('bMenu').onclick = () => { paused = false; showTitle(); }; }
+  else closeOverlay();
+}
+
+// ---------- whisper tray ----------
+let trayKey = '';
+function updateTray(force) {
+  const tray = $('tray');
+  const show = S.mode === 'fight' && H.ai !== 'enter' && KS.ai !== 'wait';
+  const state = show ? ATTACKS.map((a) => {
+    const av = attackAvailable(a);
+    const bones = a.key === 'roar' ? [PART.head] : a.key === 'swing' ? [PART.armR.state === 'on' ? PART.armR : PART.armL] : [PART.legR, PART.legL];
+    const c = Math.max(...bones.map((p) => (p.state === 'on' ? p.cracks : 99)));
+    return (av ? 1 : 0) + ':' + Math.floor(Math.min(c, 9)) + ':' + (KS.attack === a ? 1 : 0);
+  }).join('|') + '|' + KS.ai + (KS.ai === 'choose' && KS.chooseT > 1.2 ? 'w' : '') + S.mods.maxC : 'hide';
+  if (state === trayKey && !force) return;
+  trayKey = state;
+  if (!show) { tray.innerHTML = ''; return; }
+  tray.className = KS.ai === 'choose' ? (KS.chooseT > 1.2 ? 'waiting' : '') : 'dim';
+  tray.innerHTML = '<div class="tl">WHISPER</div>' + ATTACKS.map((a, i) => {
+    const av = attackAvailable(a);
+    const bones = a.key === 'roar' ? [PART.head] : a.key === 'swing' ? [PART.armR.state === 'on' ? PART.armR : PART.armL] : [PART.legR, PART.legL];
+    const c = Math.max(...bones.map((p) => (p.state === 'on' ? p.cracks : 0)));
+    const maxC = S.mods.maxC; const fill = Math.floor(c + 0.0001);
+    let pips = ''; for (let j = 0; j < maxC; j++) pips += '<i class="' + (j < fill ? (fill >= maxC - 1 ? 'red' : 'on') : '') + '"></i>';
+    const risky = av && fill >= maxC - 1;
+    return '<div class="wcard ' + (av ? '' : 'off ') + (risky ? 'risky ' : '') + (KS.attack === a ? 'chosen' : '') + '" data-i="' + i + '"><div class="k">' + a.label + '</div><div class="n">' + a.name + '</div><div class="d">' + (av ? a.dmg + ' dmg · ' + a.desc : 'NO ' + a.bone + '!') + '</div><div class="pips">' + a.bone + ' ' + pips + '</div></div>';
+  }).join('');
+  tray.querySelectorAll('.wcard').forEach((el) => (el.onpointerdown = (e) => { e.preventDefault(); audioInit(); whisper(+el.dataset.i); }));
+}
+
+// ---------- HUD ----------
+function updateHud() {
+  $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
+  $('sus').style.width = S.sus + '%';
+  $('susPanel').classList.toggle('hot', S.sus > 70);
+  $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
+  $('gluePanel').classList.toggle('empty', S.glue < 10);
+  let sp = ''; for (let i = 0; i < Math.min(S.spares, 9); i++) sp += '<i class="bn"></i>'; if (S.spares > 9) sp += ' +' + (S.spares - 9);
+  if (!S.spares) sp = '<b>NONE</b>';
+  $('spares').innerHTML = sp;
+  updateTray();
+  // speech bubbles
+  for (const who in bubbles) {
+    const b = bubbles[who];
+    if (S.rt > b.until) { b.el.style.display = 'none'; continue; }
+    b.el.style.display = '';
+    placeEl(b.el, speakerPos[who](), b.el.offsetHeight + 96);
+  }
+  // hero marks
+  const hm = markEl('hero');
+  if (S.mode === 'fight' && (H.ai === 'look-tell' || H.ai === 'look')) { hm.className = 'mark look'; hm.textContent = H.ai === 'look' ? '!' : '?'; hm.style.fontSize = '58px'; placeEl(hm, new THREE.Vector3(H.x + 0.9, 2.9 * heroScale(), H.z)); }
+  else if (S.mode === 'fight' && H.ai === 'stun') { hm.className = 'mark'; hm.style.fontSize = '30px'; hm.textContent = '✦ ✧ ✦'; placeEl(hm, new THREE.Vector3(H.x, 3.0 * heroScale(), H.z)); }
+  else hm.style.display = 'none';
+  // power-strike tag
+  const pt = markEl('power', 'tag');
+  if (S.mode === 'fight' && H.power && H.ai === 'windup' && H.power.state === 'on') { pt.className = 'tag'; pt.style.color = '#ff5a5a'; pt.style.fontSize = '18px'; pt.textContent = 'POWER STRIKE!'; placeEl(pt, partMid(H.power).add(new THREE.Vector3(0, 0.6, 0))); }
+  else pt.style.display = 'none';
+  // catch tags over landing markers
+  for (let i = 0; i < 3; i++) {
+    const t = markEl('catch' + i, 'tag'); const f = flyers[i];
+    if (f && S.mode === 'fight') { t.className = 'tag'; t.style.fontSize = '18px'; t.textContent = 'CATCH ' + kind(f.p).toUpperCase() + '!'; placeEl(t, f.land.clone().add(new THREE.Vector3(0, 0.5, 0))); }
+    else t.style.display = 'none';
+  }
+  // carry tag
+  const ct = markEl('carry', 'tag');
+  if (S.mode === 'fight' && S.carry.length && !nearKing()) { ct.className = 'tag'; ct.style.color = '#ffd23a'; ct.style.fontSize = '15px'; ct.textContent = 'bring it to the King'; placeEl(ct, new THREE.Vector3(IS.x, 2.4 + S.carry.length * 0.6, IS.z)); }
+  else if (S.mode === 'fight' && S.carry.length && nearKing()) { ct.className = 'tag'; ct.style.color = '#7dff6a'; ct.style.fontSize = '18px'; ct.textContent = 'SPACE: POP IT IN!'; placeEl(ct, new THREE.Vector3(IS.x, 2.4 + S.carry.length * 0.6, IS.z)); }
+  else ct.style.display = 'none';
+  // glue ring
+  const ring = $('ring');
+  if (S.mode === 'fight' && S.ringTarget && S.glue >= 8) {
+    ring.style.display = 'block'; placeEl(ring, partMid(S.ringTarget));
+    const s = 1.25 - S.ringPhase * (0.85 / 0.82);
+    const c = ring.querySelector('.closing'); c.style.transform = 'scale(' + Math.max(0.15, s) + ')';
+    const near = Math.abs(S.ringPhase - 0.82) < 0.07; c.style.borderColor = near ? '#7dff6a' : '#fff';
+  } else ring.style.display = 'none';
+  if (hintKey && S.rt > hintUntil) clearHint();
+}
+
+// ---------- world visuals ----------
+function animateWorld(dt) {
+  for (const t of arena.torches) { const f = 0.8 + 0.2 * Math.sin(S.rt * 13 + t.ph) + 0.1 * Math.sin(S.rt * 31 + t.ph); t.pl.intensity = 7 * f; t.f.scale.set(1, f, 1); }
+  for (const b of cauldron.bub) { b.userData.ph += dt * 0.8; const p = b.userData.ph % 1; b.position.set(b.userData.x, 1.03 + p * 0.25, b.userData.z); b.scale.setScalar(1 - p); }
+  cauldron.fire.scale.y = 0.8 + 0.3 * Math.sin(S.rt * 17);
+  const gl = clamp(S.glue / S.glueMax, 0, 1);
+  // cover circle and gaze
+  const fighting = S.mode === 'fight' && H.ai !== 'enter';
+  const looking = fighting && (H.ai === 'look' || H.ai === 'look-tell');
+  coverRing.visible = coverFill.visible = fighting;
+  coverRing.position.set(H.cover.x, 0.04, H.cover.z); coverFill.position.set(H.cover.x, 0.035, H.cover.z);
+  const cr = S.mods.capeR || 1; coverRing.scale.setScalar(cr * (looking ? 1 + 0.08 * Math.sin(S.rt * 14) : 1)); coverFill.scale.setScalar(cr);
+  coverRing.material.opacity = looking ? 0.95 : 0.28; coverFill.material.opacity = looking ? (S.covering ? 0.45 : 0.25) : 0.08;
+  if (looking) {
+    const eye = new THREE.Vector3(H.x - 0.3, 2.35 * heroScale(), H.z);
+    const end = S.covering ? new THREE.Vector3(IS.x, 1.2, IS.z) : new THREE.Vector3(KX, 2.6, KZ);
+    const dir = new THREE.Vector3().subVectors(eye, end); const len = dir.length(); dir.normalize();
+    gaze.position.copy(end).addScaledVector(dir, len / 2); gaze.scale.set(S.covering ? 0.8 : 1.2, len, S.covering ? 0.8 : 1.2);
+    gaze.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    gazeMat.opacity = H.ai === 'look' ? 0.22 + 0.06 * Math.sin(S.rt * 20) : 0.07 + 0.05 * Math.sin(S.rt * 30);
+    gazeMat.color.setHex(S.covering ? 0xaaaaaa : 0xfff36a);
+  } else gazeMat.opacity = 0;
+  gaze.visible = gazeMat.opacity > 0.01;
+  // glue beam from the brush to the bone
+  S.beamT = Math.max(0, (S.beamT || 0) - dt);
+  if (S.beamT > 0 && S.ringTarget) {
+    const a = new THREE.Vector3(IS.x, 1.0, IS.z), b2 = partMid(S.ringTarget); const d = new THREE.Vector3().subVectors(b2, a); const l = d.length();
+    beam.visible = true; beam.position.copy(a).addScaledVector(d, 0.5); beam.scale.set(1, l, 1); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  } else beam.visible = false;
+}
+
+// ---------- camera ----------
+const camPos = CAM_BASE.clone(), camLook = CAM_LOOK.clone();
+function updateCamera(dt, rdt) {
+  const tgtPos = CAM_BASE.clone(), tgtLook = CAM_LOOK.clone();
+  if (S.mode === 'title') { tgtPos.x += Math.sin(S.rt * 0.25) * 2.5; tgtPos.y -= 1.2; tgtPos.z -= 3; tgtLook.set(KX + 1, 2.6, 0); }
+  else {
+    const fx = clamp((IS.x - CAM_LOOK.x) * 0.12, -0.8, 0.8); tgtPos.x += fx; tgtLook.x += fx * 0.8;
+    if (S.punch > 0.01) { tgtPos.lerp(S.punchAt.clone().add(new THREE.Vector3(0, 2.5, 8)), S.punch * 0.45); tgtLook.lerp(S.punchAt, S.punch * 0.5); }
+    if (S.mode === 'lose') { tgtPos.lerp(new THREE.Vector3(KX + 2, 4.2, 8), 0.6); tgtLook.lerp(new THREE.Vector3(KX, 3, 0), 0.6); }
+  }
+  S.punch = Math.max(0, S.punch - rdt * 1.6);
+  camPos.x = damp(camPos.x, tgtPos.x, 5, rdt); camPos.y = damp(camPos.y, tgtPos.y, 5, rdt); camPos.z = damp(camPos.z, tgtPos.z, 5, rdt);
+  camLook.x = damp(camLook.x, tgtLook.x, 6, rdt); camLook.y = damp(camLook.y, tgtLook.y, 6, rdt); camLook.z = damp(camLook.z, tgtLook.z, 6, rdt);
+  S.shake = Math.max(0, S.shake - rdt * 2.2);
+  const sh = S.shake * S.shake * 0.5;
+  camera.position.set(camPos.x + (Math.random() - 0.5) * sh, camPos.y + (Math.random() - 0.5) * sh, camPos.z);
+  camera.lookAt(camLook);
+}
+
+// ---------- input ----------
+addEventListener('keydown', (e) => {
+  audioInit();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+  if (e.repeat && e.code === 'Space') return;
+  keys.add(e.code);
+  if (e.code === 'KeyM') { setMuted(!isMuted()); $('muteBtn').textContent = isMuted() ? '\u{1F507}' : '\u{1F50A}'; return; }
+  const m = S.mode;
+  if (m === 'title') {
+    const order = ['easy', 'normal', 'hard'];
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { titleSel = order[Math.max(0, order.indexOf(titleSel) - 1)]; showTitle(); }
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') { titleSel = order[Math.min(2, order.indexOf(titleSel) + 1)]; showTitle(); }
+    else if (e.code === 'Space' || e.code === 'Enter') startRun(titleSel);
+    return;
+  }
+  if (m === 'fight') {
+    if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
+    if (paused) return;
+    if (e.code === 'Space' || e.code === 'KeyE') actionPress();
+    else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dash();
+    else ATTACKS.forEach((a, i) => { if (a.keys.includes(e.code)) whisper(i); });
+    return;
+  }
+  if (m === 'cards') { const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (i >= 0) chooseCard(i % 3); return; }
+  if (m === 'lose' && ov.innerHTML) { if (e.code === 'KeyR' || e.code === 'Space' || e.code === 'Enter') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
+  if (m === 'victory') { if (e.code === 'Enter' || e.code === 'Space') goEndless(); else if (e.code === 'Escape') showTitle(); }
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); if (S.mode === 'fight' && !paused && !FILM && !bot.on) togglePause(); });
+addEventListener('pointerdown', () => audioInit());
+$('muteBtn').onclick = () => { audioInit(); setMuted(!isMuted()); $('muteBtn').textContent = isMuted() ? '\u{1F507}' : '\u{1F50A}'; };
+$('pauseBtn').onclick = () => togglePause();
+
+// touch: a stick, an action button and a dash button
+const touch = { x: 0, y: 0 };
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+  const t = $('touch');
+  t.innerHTML = '<div class="tbtn" id="stick"><i></i></div><div class="tbtn" id="tAct">SPACE</div><div class="tbtn" id="tDash">DASH</div>';
+  const st = $('stick'), knob = st.querySelector('i'); let sid = null, cx = 0, cy = 0;
+  st.addEventListener('pointerdown', (e) => { sid = e.pointerId; const r = st.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; st.setPointerCapture(sid); });
+  st.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = (e.clientX - cx) / 55, dy = (e.clientY - cy) / 55; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } touch.x = dx; touch.y = dy; knob.style.transform = 'translate(' + dx * 40 + 'px,' + dy * 40 + 'px)'; });
+  const end = () => { sid = null; touch.x = touch.y = 0; knob.style.transform = ''; };
+  st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+  $('tAct').addEventListener('pointerdown', (e) => { e.preventDefault(); audioInit(); if (S.mode === 'title') startRun(titleSel); else actionPress(); });
+  $('tDash').addEventListener('pointerdown', (e) => { e.preventDefault(); dash(); });
+}
+
+// ---------- autoplay bot (balance tests and films, ?debug only) ----------
+const bot = { on: false, skill: 1, pressCd: 0, plan: '' };
+function botMove() {
+  bot.react = (bot.react || 0) - STEP;
+  if (bot.react > 0 && bot.last) return bot.last;
+  bot.react = 0.12 + 0.35 * (1 - bot.skill) + rng() * 0.15;
+  return (bot.last = botMove2());
+}
+function botMove2() {
+  const go = (x, z, slack = 0.25) => { const dx = x - IS.x, dz = z - IS.z, d = Math.hypot(dx, dz); return d < slack ? [0, 0] : [dx / d, dz / d]; };
+  if (S.mode !== 'fight') return [0, 0];
+  const f = flyers.slice().sort((a, b) => (a.T - a.t) - (b.T - b.t))[0];
+  if (f && S.carry.length < 2) { bot.plan = 'catch'; return go(f.land.x, f.land.z, 0.2); }
+  if ((H.ai === 'look-tell' || H.ai === 'look') && exposure().v > 0) { bot.plan = 'cover'; return go(H.cover.x, H.cover.z, 0.3); }
+  if (S.carry.length) { bot.plan = 'pop'; return go(KX + 1.5, 1.2, 0.4); }
+  const sh = parts.some((p) => p.state === 'shattered');
+  if (sh) { bot.plan = 'chest'; return go(CHEST.x + 1.2, CHEST.z + 0.6, 0.3); }
+  if (S.glue < 22) { bot.plan = 'glue'; return go(CAUL.x + 1.1, CAUL.z, 0.3); }
+  if (bot.skill > 0.7 && SQS.on && SQS.stunT <= 0 && SQS.ai === 'point' && IS.dashCd <= 0) { bot.plan = 'bonk'; const m = go(SQS.x, SQS.z, 0.1); if (Math.hypot(SQS.x - IS.x, SQS.z - IS.z) < 3) dash(); return m; }
+  if (bot.skill > 0.7 && BDS.on && BDS.stunT <= 0 && BDS.verseT > 0 && IS.dashCd <= 0) { bot.plan = 'bonk'; const m = go(BDS.x, BDS.z, 0.1); if (Math.hypot(BDS.x - IS.x, BDS.z - IS.z) < 3) dash(); return m; }
+  bot.plan = 'tend'; return go(H.cover.x - 0.2, H.cover.z + 0.4, 0.4);
+}
+function botAct(dt) {
+  if (!bot.on || S.mode !== 'fight') return;
+  bot.pressCd -= dt;
+  if (KS.ai === 'choose' && KS.chooseT > 0.5 / bot.skill) {
+    const av = ATTACKS.map((a, i) => [a, i]).filter(([a]) => attackAvailable(a));
+    if (av.length) {
+      let best = null, bs = -1e9;
+      for (const [a, i] of av) {
+        const bones = a.key === 'roar' ? [PART.head] : a.key === 'swing' ? [PART.armR.state === 'on' ? PART.armR : PART.armL] : [PART.legR, PART.legL];
+        const c = Math.max(...bones.map((p) => p.cracks));
+        let s = a.dmg - (c + (a.key === 'roar' ? 0.85 : a.key === 'swing' ? 1 : 0.6) >= S.mods.maxC ? 100 : c * 4);
+        if (a.key === 'roar' && (H.ai === 'look-tell' || (H.ai === 'windup' && H.power))) s += 30;
+        if (s > bs) { bs = s; best = i; }
+      }
+      if (bs > -50) whisper(best);
+    }
+  }
+  if (S.carry.length && nearKing() && bot.pressCd <= 0) { actionPress(); bot.pressCd = 0.25; return; }
+  if (S.ringTarget && S.ringTarget.cracks >= 0.6 && S.glue >= 10 && bot.pressCd <= 0) {
+    if (bot.want == null) bot.want = clamp(0.82 + (rng() - 0.5) * 0.5 * (1.15 - bot.skill), 0.3, 0.94);
+    if (S.ringPhase >= bot.want && S.ringPhase < bot.want + 0.05) { actionPress(); bot.pressCd = 0.2; bot.want = null; }
+  }
+}
+
+// ---------- main loop ----------
+const STEP = 1 / 120;
+let acc = 0, last = performance.now();
+function simStep(dt) {
+  S.t += dt; S.modeT += dt;
+  runTimers();
+  if (S.mode === 'fight' || S.mode === 'won' || S.mode === 'lose') {
+    if (S.mode === 'fight') { botAct(dt); updateKing(dt); updateSidekicks(dt); }
+    updateHero(dt); updateImp(dt); updateFlyers(dt);
+  }
+  updateShards(dt);
+}
+function frame(rdt) {
+  S.rt += rdt;
+  if (S.slowLeft > 0) { S.slowLeft -= rdt; if (S.slowLeft <= 0) S.timeScale = 1; }
+  const dt = rdt * S.timeScale;
+  if (!paused) {
+    acc += dt; let n = 0;
+    while (acc >= STEP && n < 20) { simStep(STEP); acc -= STEP; n++; }
+    if (n >= 20) acc = 0;
+  }
+  animateKing(dt); animateHero(dt); animateImp(dt); animateSidekicks(dt); animateWorld(dt);
+  updateCamera(dt, rdt);
+  if (S.mode !== 'title') updateHud();
+  setIntensity(S.mode === 'fight' ? clamp(S.sus / 100 * 0.7 + S.round * 0.06, 0, 1) : 0);
+  musicTick();
+  renderer.render(scene, camera);
+}
+function loop(now) {
+  const rdt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!FILM || !filmManual) frame(rdt);
+  requestAnimationFrame(loop);
+}
+let filmManual = false;
+
+// ---------- boot ----------
+H.def = roundDef(1); H.x = 30; IS.x = -1; IS.z = 2.6;
+resetRun();
+$('boot').remove();
+showTitle();
+requestAnimationFrame(loop);
+
+if (DEBUG || FILM) {
+  window.__dk = {
+    S, H, KS, IS, PART, parts, bot, flyers,
+    start: (d = 'normal') => startRun(d),
+    round: (n) => { S.round = n; setupRound(); },
+    autoplay: (skill = 1) => { bot.on = true; bot.skill = skill; bot.want = null; bot.react = 0; },
+    manual: (on = true) => { filmManual = on; },
+    advance: (sec, fps = 30) => { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) frame(1 / fps); },
+    sim: (sec) => { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) { simStep(STEP); if (S.mode === 'won' && S.modeT > 0.1) { } } },
+    pickCard: (i = 0) => chooseCard(i),
+    whisper, actionPress, dash, snap: (n) => snapPart(PART[n]), crack: (n, a) => crackPart(PART[n], a),
+    look: () => startLook(false),
+    state: () => ({ mode: S.mode, round: S.round, sus: Math.round(S.sus), glue: Math.round(S.glue), spares: S.spares, heroHp: Math.round(H.hp), heroAi: H.ai, kingAi: KS.ai, carry: S.carry.length, flyers: flyers.length, stats: S.stats, parts: parts.map((p) => p.name + ':' + p.state + ':' + p.cracks.toFixed(1)).join(' '), plan: bot.plan }),
+    seed: (s) => { rng = mulberry32(s); },
+  };
+}

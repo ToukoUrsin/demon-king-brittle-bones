@@ -1,0 +1,105 @@
+// All sound is made in code with WebAudio: no samples.
+let AC = null, master = null, sfxBus = null, musBus = null, muted = false, musicOn = true;
+export function audioInit() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.8;
+      const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+      master.connect(comp).connect(AC.destination);
+      sfxBus = AC.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
+      musBus = AC.createGain(); musBus.gain.value = 0.32; musBus.connect(master);
+    } catch (e) { AC = null; }
+  }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; }
+export function isMuted() { return muted; }
+export function audioTime() { return AC ? AC.currentTime : 0; }
+
+function env(g, t, a, d, v) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function tone(f, d = 0.12, type = 'square', v = 0.08, f2, delay = 0, bus) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  env(g, t, 0.005, d, v);
+  o.connect(g).connect(bus || sfxBus); o.start(t); o.stop(t + d + 0.05);
+}
+let noiseBuf = null;
+function noise(d = 0.2, v = 0.1, fFrom = 2000, fTo = 400, q = 1, delay = 0, type = 'bandpass') {
+  if (!AC || muted) return;
+  if (!noiseBuf) { noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const ch = noiseBuf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; }
+  const t = AC.currentTime + delay;
+  const s = AC.createBufferSource(); s.buffer = noiseBuf;
+  const f = AC.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(fFrom, t); f.frequency.exponentialRampToValueAtTime(fTo, t + d);
+  const g = AC.createGain(); env(g, t, 0.004, d, v);
+  s.connect(f).connect(g).connect(sfxBus); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.05);
+}
+
+export const sfx = {
+  pop() { tone(260, 0.1, 'square', 0.12, 900); tone(1200, 0.09, 'sine', 0.08, 600, 0.03); noise(0.06, 0.08, 3000, 1500, 2); },
+  crack() { noise(0.07, 0.16, 5000, 1800, 3); tone(1800, 0.05, 'sawtooth', 0.04, 500); },
+  snap() { noise(0.12, 0.3, 6000, 900, 2); tone(2600, 0.05, 'square', 0.1, 300); tone(150, 0.35, 'sawtooth', 0.12, 45, 0.02); },
+  shatter() { for (let i = 0; i < 5; i++) noise(0.08, 0.16, 7000 - i * 600, 2000, 4, i * 0.035); tone(110, 0.4, 'triangle', 0.14, 40); },
+  catch() { tone(520, 0.07, 'square', 0.1); tone(780, 0.07, 'square', 0.1, null, 0.07); tone(1040, 0.14, 'square', 0.1, null, 0.14); },
+  roar() { tone(85, 0.7, 'sawtooth', 0.16, 50); tone(128, 0.6, 'square', 0.06, 64); noise(0.6, 0.12, 600, 150, 1, 0, 'lowpass'); },
+  swing() { noise(0.18, 0.14, 800, 3000, 1.5); },
+  stomp() { tone(70, 0.45, 'sine', 0.35, 30); noise(0.35, 0.2, 400, 80, 1, 0, 'lowpass'); },
+  hit() { tone(210, 0.12, 'square', 0.12, 70); noise(0.08, 0.12, 2500, 800, 2); },
+  heroHit() { noise(0.06, 0.14, 4000, 2000, 5); tone(900, 0.05, 'square', 0.05, 600); },
+  glue(q) { const f = q === 2 ? 880 : q === 1 ? 660 : 220; tone(f, 0.08, 'sine', 0.1, f * 1.5); noise(0.1, 0.07, 900, 300, 2); if (q === 2) tone(1320, 0.12, 'sine', 0.07, null, 0.06); },
+  splat() { noise(0.12, 0.12, 600, 200, 1.5); tone(160, 0.1, 'triangle', 0.08, 90); },
+  slurp() { tone(300, 0.15, 'sine', 0.06, 600); },
+  card() { tone(660, 0.1, 'sine', 0.1); tone(990, 0.16, 'sine', 0.1, null, 0.09); },
+  whisper() { noise(0.16, 0.06, 3000, 6000, 3); tone(1400, 0.05, 'sine', 0.03); },
+  look() { tone(440, 0.12, 'triangle', 0.08, 660); tone(660, 0.18, 'triangle', 0.08, 990, 0.12); },
+  cape() { noise(0.2, 0.1, 400, 2000, 1); },
+  bonk() { tone(400, 0.1, 'square', 0.12, 120); noise(0.05, 0.1, 2000, 800, 2); tone(1500, 0.3, 'sine', 0.05, 1200, 0.1); },
+  dash() { noise(0.12, 0.08, 1200, 3500, 1); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'square', 0.09, null, i * 0.12)); },
+  lose() { tone(300, 0.5, 'sawtooth', 0.12, 80); tone(200, 0.9, 'sawtooth', 0.12, 40, 0.4); },
+  sus() { tone(880, 0.06, 'square', 0.05); },
+  tick() { tone(1200, 0.03, 'square', 0.03); },
+};
+
+// ---- a little villain polka, sequenced ahead of time ----
+const BPM = 132;
+const N = (n) => 440 * Math.pow(2, (n - 69) / 12);
+// bars of [bass, chord root] in D minor: Dm, Dm, Gm, A, Dm, Bb, Gm, A
+const prog = [[50, 62], [50, 62], [55, 67], [57, 69], [50, 62], [58, 70], [55, 67], [57, 69]];
+const minor = [0, 3, 7];
+const major = [0, 4, 7];
+const mel = [74, 77, 76, 74, 73, 74, 76, 77, 79, 77, 76, 74, 76, 73, 69, null, 74, 77, 81, 79, 77, 76, 74, 73, 74, 70, 74, 77, 76, 73, 74, null];
+let seqT = 0, step = 0, intensity = 0, musicPlaying = false;
+export function setIntensity(v) { intensity = v; }
+export function setMusic(on) { musicOn = on; }
+export function musicStart() { if (!AC) return; musicPlaying = true; seqT = AC.currentTime + 0.1; step = 0; }
+export function musicStop() { musicPlaying = false; }
+function mtone(f, t, d, type, v) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(musBus); o.start(t); o.stop(t + d + 0.02);
+}
+export function musicTick() {
+  if (!AC || !musicPlaying || !musicOn || muted) { if (AC) seqT = Math.max(seqT, AC.currentTime); return; }
+  const eighth = 60 / BPM / 2;
+  while (seqT < AC.currentTime + 0.25) {
+    const bar = Math.floor(step / 8) % prog.length, s = step % 8;
+    const [bass, root] = prog[bar];
+    const isMaj = bar === 3 || bar === 7 || bar === 5;
+    const ch = (isMaj ? major : minor).map((x) => root + x);
+    // oom-pah
+    if (s % 2 === 0) mtone(N(s % 4 === 0 ? bass - 12 : bass - 5), seqT, eighth * 1.6, 'triangle', 0.35);
+    else ch.forEach((n) => mtone(N(n - 12), seqT, eighth * 0.7, 'square', 0.035));
+    // melody, louder as the round heats up
+    const m = mel[(step) % mel.length];
+    if (m && (intensity > 0.15 || step % 2 === 0)) mtone(N(m), seqT, eighth * 0.9, 'square', 0.045 + intensity * 0.03);
+    if (intensity > 0.55 && s % 2 === 1) mtone(N(m ? m + 12 : root + 12), seqT, eighth * 0.4, 'sine', 0.03);
+    // tiny hat
+    if (intensity > 0.3) { const o = AC.createBufferSource(); if (noiseBuf) { o.buffer = noiseBuf; const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000; const g = AC.createGain(); g.gain.setValueAtTime(0.05, seqT); g.gain.exponentialRampToValueAtTime(0.0001, seqT + 0.04); o.connect(f).connect(g).connect(musBus); o.start(seqT, Math.random() * 0.5); o.stop(seqT + 0.05); } }
+    seqT += eighth; step++;
+  }
+}

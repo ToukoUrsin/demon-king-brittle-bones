@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>The Demon King Has Brittle Bones</title>
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<div id="boot">Loading the throne room…</div>
+<div id="hud" class="hidden">
+  <div id="top">
+    <div class="panel" id="heroPanel"><div class="lbl" id="heroName">ROUND 1</div><div class="bar"><i id="heroHp"></i></div></div>
+    <div class="panel" id="susPanel"><div class="lbl">HERO SUSPICION</div><div class="bar big"><i id="sus"></i></div></div>
+    <div class="panel" id="gluePanel"><div class="lbl">GLUE</div><div class="bar"><i id="glue"></i></div><div class="lbl small" id="sparesLbl">SPARE BONES <span id="spares"></span></div></div>
+  </div>
+  <div id="world"></div>
+  <div id="ring"><div class="target"></div><div class="closing"></div><div class="lab">SPACE</div></div>
+  <div id="hint"></div>
+  <div id="tray"></div>
+  <div id="btns"><button id="muteBtn" title="Mute (M)">&#128266;</button><button id="pauseBtn" title="Pause (P)">II</button></div>
+  <div id="touch"></div>
+</div>
+<div id="overlay"></div>
+<div id="flash"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
