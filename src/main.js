@@ -576,6 +576,7 @@ function updateHero(dt) {
   if (h.ai === 'idle') {
     h.x = damp(h.x, home, 4, dt);
     h.atkT -= dt; h.lookT -= dt;
+    if (h.lookT <= 0 && S.round === 1 && !S.endless && S.stats.pops === (S.stats0 ? S.stats0.pops || 0 : 0)) h.lookT = 1.5; // round 1: no looks until you have popped a bone back in once
     if (h.lookT <= 0) { h.lookT = rand(...d.look) * (BDS.verseT > 0 ? 0.6 : 1) * (S.learn.soon ? 0.85 : 1); startLook(false); }
     else if (h.atkT <= 0) {
       h.atkT = d.atk * S.diff.heroAtk * rand(0.85, 1.15);
@@ -1140,6 +1141,9 @@ function updateHud() {
       c.y = Math.max(c.h + 4, a.y - a.h - 6); c.el.style.top = c.y + 'px';
     }
   }
+  // bubbles never sit under the hint bar or a CATCH marker: move them off it
+  { const obs = []; const hE = $('hint'); if (hE.style.display === 'block') obs.push([hE.getBoundingClientRect(), hE.classList.contains('top')]); for (const t of worldEl.querySelectorAll('.tag')) obs.push([t.getBoundingClientRect(), false]);
+    for (const v of vis) { const r = v.el.getBoundingClientRect(); for (const [o, below] of obs) { if (!o.width || !(r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)) continue; const ny = below || v.y - (r.bottom - o.top + 6) - v.h < 4 ? v.y + (o.bottom - r.top + 6) : v.y - (r.bottom - o.top + 6); v.y = ny; v.el.style.top = ny + 'px'; break; } } }
   // hero marks
   const hm = markEl('hero');
   if (S.mode === 'fight' && (H.ai === 'look-tell' || H.ai === 'look')) { hm.className = 'mark look'; hm.textContent = H.ai === 'look' ? '!' : '?'; hm.style.fontSize = '58px'; placeEl(hm, new THREE.Vector3(H.x + 0.9, 2.9 * heroScale(), H.z)); }

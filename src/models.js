@@ -102,7 +102,7 @@ export function buildCauldron(scene, x, z) {
   for (let i = 0; i < 3; i++) { const l = mesh(geo.cyl(0.07, 0.07, 0.9, 5), M(0x6a4422), 0, 0.08, 0, c); l.rotation.set(Math.PI / 2, i * 1.05, 0); }
   const fire = mesh(geo.cone(0.3, 0.4, 5), M(0xff8a1a, { emissive: 0xff5a00, emissiveIntensity: 1.6 }), 0, 0.12, 0, c, true);
   const light = new THREE.PointLight(0x7dff6a, 4, 5, 1.5); light.position.set(0, 1.8, 0); c.add(light);
-  const sign = makeLabelSprite('GLUE', '#7dff6a'); sign.position.set(0, 2.15, 0); c.add(sign);
+  const sign = makeLabelSprite('GLUE', '#7dff6a'); sign.position.set(0, 1.3, 0.7); c.add(sign);
   return { group: c, goo, bub, fire, light, sign };
 }
 
