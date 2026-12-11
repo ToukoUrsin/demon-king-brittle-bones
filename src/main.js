@@ -112,12 +112,13 @@ const speakerPos = {
   squire: () => new THREE.Vector3(SQ.g.position.x, 2.2, SQ.g.position.z),
   bard: () => new THREE.Vector3(BD.g.position.x, 2.9, BD.g.position.z),
 };
-function say(who, text, dur) {
+let sayQuiet = false; // film: only lines placed by the director are voiced
+function say(who, text, dur, force) {
   if (!text) return;
   let b = bubbles[who];
   if (!b) { const el = document.createElement('div'); el.className = 'bubble ' + who; worldEl.appendChild(el); b = bubbles[who] = { el, until: 0 }; }
   b.el.textContent = text;
-  const vd = voice(who, text);
+  const vd = sayQuiet && !force ? 0 : voice(who, text);
   b.until = S.rt + Math.max(vd + 0.6, dur || clamp(1.6 + text.length * 0.055, 2.2, 4.5));
   b.el.style.opacity = 1;
 }
@@ -257,6 +258,7 @@ function updateFlyers(dt) {
       sfx.catch(); floatText('CAUGHT!', p.g.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#7dff6a', 54);
       addSus(-8, 'catch');
       if (!S.tut.caught) { S.tut.caught = true; hint('Now <b>pop it back in</b>: run to the King and press <b>SPACE</b>', 6, 'pop'); }
+      else if (kind(p) === 'head') say('king', LINES.kingCatchHead, 2.4);
       else if (rng() < 0.5) say('king', pick(LINES.kingCatch));
       continue;
     }
@@ -668,6 +670,7 @@ function updateImp(dt) {
     }
   }
   if (bot.on) { const b = bot.skill <= 0 ? [0, 0] : botMove(); ix = b[0]; iz = b[1]; }
+  if (dirMove) { const dx = dirMove.x - IS.x, dz = dirMove.z - IS.z, d = Math.hypot(dx, dz); if (d > 0.12) { ix = dx / d; iz = dz / d; } else { ix = 0; iz = 0; } }
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const sp = 5.4 * S.mods.speed * (S.carry.length ? 0.92 : 1);
   IS.dash -= dt; IS.dashCd -= dt;
@@ -1217,6 +1220,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 let filmManual = false;
+let dirMove = null; // film: walk the imp to a spot
 
 // ---------- boot ----------
 H.def = roundDef(1); H.x = 30; IS.x = -1; IS.z = 2.6;
@@ -1228,6 +1232,11 @@ requestAnimationFrame(loop);
 if (DEBUG || FILM) {
   window.__dk = {
     lose: (r) => lose(r || 'sus'),
+    say: (w, t, d) => say(w, t, d, true),
+    quiet: (on = true) => { sayQuiet = on; },
+    V3: THREE.Vector3, SQS, BDS, setSpare: (n) => { const p = PART[n]; setSpare(p, true); attachPart(p); },
+    goto: (x, z) => { dirMove = x == null ? null : { x, z }; },
+    later: (s, f) => later(s, f),
     S, H, KS, IS, PART, parts, bot, flyers,
     start: (d = 'normal') => startRun(d),
     round: (n) => { S.round = n; setupRound(); },

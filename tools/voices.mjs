@@ -4,7 +4,7 @@ import { KokoroTTS } from 'kokoro-js';
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import crypto from 'crypto';
-import { LINES, ROUNDS } from '../src/content.js';
+import { LINES, ROUNDS, FILM_LINES } from '../src/content.js';
 
 const V = {
   king: { voice: 'bm_george', p: 0.78, s: 0.92, fx: ',aecho=0.8:0.6:45:0.22,bass=g=5' },
@@ -17,7 +17,7 @@ const list = [];
 const add = (who, arr) => { for (const t of [].concat(arr)) list.push([who, t]); };
 const bones = ['ARM', 'LEG', 'HEAD'];
 const K = LINES;
-add('king', [...K.kingAttack.roar, ...K.kingAttack.swing, ...K.kingAttack.stomp, ...K.kingSelf, ...K.kingPop, ...K.kingSnap.arm, ...K.kingSnap.leg, ...Object.values(K.kingSpare), ...K.kingCatch, ...K.kingWin, ...ROUNDS.map((r) => r.king), 'AGAIN?!', 'BEHOLD MY WRATH!', 'MINION... I AM OUT OF BONES.', '...MINION. WHAT DID YOU DO.']);
+add('king', [...K.kingAttack.roar, ...K.kingAttack.swing, ...K.kingAttack.stomp, ...K.kingSelf, ...K.kingPop, ...K.kingSnap.arm, ...K.kingSnap.leg, ...Object.values(K.kingSpare), ...K.kingCatch, K.kingCatchHead, ...FILM_LINES.king, ...K.kingWin, ...ROUNDS.map((r) => r.king), 'AGAIN?!', 'BEHOLD MY WRATH!', 'MINION... I AM OUT OF BONES.', '...MINION. WHAT DID YOU DO.']);
 add('hero', [...K.heroLook, ...K.heroSees.missing, ...K.heroSees.floor, ...K.heroSees.crack, ...K.heroSees.spare, ...K.heroBlocked, ...K.heroHit, ...K.heroAttack, ...K.heroStun, ...K.heroFlee, K.heroNoticed, ...ROUNDS.map((r) => r.intro), 'Did you think I was done?', 'My therapist says I should stop. NO.', ...K.mirror, 'Is the Dark Lord... a pile?']);
 for (const t of K.heroPower) for (const b of bones) add('hero', t.replace('{B}', b));
 add('minion', [...Object.values(K.minionSnap), ...K.minionCover]);
@@ -30,12 +30,13 @@ function speakable(t) {
 }
 const out = 'public/vo'; fs.mkdirSync(out, { recursive: true });
 const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'cpu' });
-const index = {};
+const index = fs.existsSync(out + '/index.json') ? JSON.parse(fs.readFileSync(out + '/index.json', 'utf8')) : {};
 const seen = new Set();
 let n = 0;
 for (const [who, text] of list) {
   const key = who + '|' + text; if (seen.has(key)) continue; seen.add(key);
   const id = who[0] + crypto.createHash('md5').update(key).digest('hex').slice(0, 8);
+  if (index[key] && fs.existsSync(out + '/' + index[key])) continue;
   const v = V[who];
   const audio = await tts.generate(speakable(text), { voice: v.voice });
   const wav = '/tmp/' + id + '.wav'; await audio.save(wav);

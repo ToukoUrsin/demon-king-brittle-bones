@@ -1,68 +1,633 @@
 {
  "fps": 24,
  "vp": [
-  1280,
-  720
+  960,
+  540
  ],
+ "export": "png",
  "shots": [
   {
-   "id": "ztest",
-   "seed": 7,
-   "export": "both",
-   "frames": 36,
-   "clean": 2,
+   "id": "S01",
+   "seed": 11,
+   "frames": 120,
    "setup": [
     [
      "eval",
-     "__dk.start('normal')"
-    ],
-    [
-     "adv",
-     3.2,
-     24
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
     ],
     [
      "eval",
-     "__dk.IS.x=-0.4; __dk.IS.z=1.9"
+     "__dk.H.x = 40; 'ok'"
+    ],
+    [
+     "adv",
+     0.5,
+     24
     ]
    ],
    "events": [
     {
-     "f": 2,
-     "js": "__dk.whisper(1)"
-    },
-    {
-     "f": 18,
-     "js": "__dk.snap('armL')"
+     "f": 14,
+     "js": "__dk.KS.ai='choose'; __dk.whisper(0)"
     }
    ],
    "cam": [
     {
      "f": 1,
      "pos": [
-      3.8,
-      4,
-      8.5
+      3.6,
+      1.2,
+      7.6
      ],
      "look": [
-      -1.4,
-      2.2,
-      0.5
+      -2.4,
+      3.3,
+      0
+     ],
+     "fov": 34
+    },
+    {
+     "f": 120,
+     "pos": [
+      1,
+      1.9,
+      4.8
+     ],
+     "look": [
+      -2.4,
+      3.7,
+      0
+     ],
+     "fov": 34
+    }
+   ],
+   "speed": [
+    {
+     "f": 1,
+     "s": 1
+    },
+    {
+     "f": 22,
+     "s": 1
+    },
+    {
+     "f": 26,
+     "s": 0.35
+    },
+    {
+     "f": 60,
+     "s": 0.35
+    },
+    {
+     "f": 70,
+     "s": 1
+    }
+   ]
+  },
+  {
+   "id": "S02",
+   "seed": 11,
+   "frames": 84,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "adv",
+     0.4,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 46,
+     "js": "__dk.say('hero','Your reign ends today, old man!')"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      -4.9,
+      4.4,
+      2.4
+     ],
+     "look": [
+      5.5,
+      2.3,
+      0.2
+     ],
+     "fov": 38
+    },
+    {
+     "f": 84,
+     "pos": [
+      -4.3,
+      4.1,
+      1.9
+     ],
+     "look": [
+      3.5,
+      2.4,
+      0.2
+     ],
+     "fov": 36
+    }
+   ]
+  },
+  {
+   "id": "S03",
+   "seed": 11,
+   "frames": 84,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ],
+    [
+     "eval",
+     "__dk.goto(-0.4, 2.2); 'ok'"
+    ],
+    [
+     "adv",
+     1.5,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 6,
+     "js": "__dk.say('king','STAND BACK, MINION. I NEED NO HELP.')"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      0.9,
+      3.7,
+      3.6
+     ],
+     "look": [
+      -2.3,
+      4,
+      0
+     ],
+     "fov": 30,
+     "focus": [
+      -2.3,
+      4.2,
+      0
+     ],
+     "fstop": 2.8
+    },
+    {
+     "f": 84,
+     "pos": [
+      0.5,
+      3.8,
+      3
+     ],
+     "look": [
+      -2.3,
+      4.1,
+      0
+     ],
+     "fov": 30,
+     "focus": [
+      -2.3,
+      4.2,
+      0
+     ],
+     "fstop": 2.8
+    }
+   ]
+  },
+  {
+   "id": "S04",
+   "seed": 11,
+   "frames": 96,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ],
+    [
+     "eval",
+     "__dk.goto(-0.9, 2.4); 'ok'"
+    ],
+    [
+     "adv",
+     1.5,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 6,
+     "js": "__dk.KS.ai='choose'; __dk.whisper(1)"
+    },
+    {
+     "f": 7,
+     "js": "__dk.say('king','BEHOLD MY WRATH!')"
+    },
+    {
+     "f": 24,
+     "js": "__dk.crack('armR', 1.3)"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      -0.3,
+      3,
+      7.8
+     ],
+     "look": [
+      -0.4,
+      2.7,
+      0
+     ],
+     "fov": 40
+    },
+    {
+     "f": 96,
+     "pos": [
+      -0.6,
+      3.1,
+      6.6
+     ],
+     "look": [
+      -0.8,
+      2.9,
+      0
+     ],
+     "fov": 38
+    }
+   ],
+   "speed": [
+    {
+     "f": 1,
+     "s": 1
+    },
+    {
+     "f": 16,
+     "s": 1
+    },
+    {
+     "f": 20,
+     "s": 0.25
+    },
+    {
+     "f": 44,
+     "s": 0.25
+    },
+    {
+     "f": 56,
+     "s": 1
+    }
+   ]
+  },
+  {
+   "id": "S05",
+   "seed": 11,
+   "frames": 230,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ],
+    [
+     "eval",
+     "__dk.goto(-0.6, 2.6); 'ok'"
+    ],
+    [
+     "adv",
+     1.5,
+     24
+    ],
+    [
+     "eval",
+     "__dk.goto(null); 'ok'"
+    ]
+   ],
+   "events": [
+    {
+     "f": 4,
+     "js": "__dk.KS.forceSnap = true; __dk.KS.ai='choose'; __dk.whisper(1)"
+    },
+    {
+     "f": 24,
+     "js": "(()=>{const f=__dk.flyers[0]; if(f) __dk.goto(f.land.x, f.land.z); return 'go';})()"
+    },
+    {
+     "f": 30,
+     "js": "__dk.say('minion','MY LIEGE! YOUR ARM!')"
+    },
+    {
+     "f": 31,
+     "js": "(()=>{const f=__dk.flyers[0]; if(f) __dk.goto(f.land.x, f.land.z); return 'go';})()"
+    },
+    {
+     "f": 44,
+     "js": "(()=>{const f=__dk.flyers[0]; if(f) __dk.goto(f.land.x, f.land.z); return 'go';})()"
+    },
+    {
+     "f": 130,
+     "js": "__dk.goto(-1.0, 1.2)"
+    },
+    {
+     "f": 175,
+     "js": "__dk.actionPress()"
+    },
+    {
+     "f": 181,
+     "js": "__dk.say('king','...as I was saying.')"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      3.6,
+      3,
+      9.2
+     ],
+     "look": [
+      -2,
+      3.2,
+      0.3
      ],
      "fov": 36
     },
     {
-     "f": 36,
+     "f": 20,
      "pos": [
-      2.5,
+      3.6,
       3,
-      6.5
+      9.2
      ],
      "look": [
-      -1.8,
+      -2,
+      3.2,
+      0.3
+     ],
+     "fov": 36
+    },
+    {
+     "f": 30,
+     "pos": [
+      3.6,
+      3,
+      9.2
+     ],
+     "look": "JSON.stringify((()=>{const f=__dk.flyers[0]; const v=new __dk.V3(); if(f){ f.p.g.getWorldPosition(v); return [v.x,v.y,v.z];} return [__dk.IS.x,1.3,__dk.IS.z];})())",
+     "fov": 34
+    },
+    {
+     "f": 110,
+     "pos": [
+      3.6,
+      3,
+      9.2
+     ],
+     "look": "JSON.stringify((()=>{const f=__dk.flyers[0]; const v=new __dk.V3(); if(f){ f.p.g.getWorldPosition(v); return [v.x,v.y,v.z];} return [__dk.IS.x,1.3,__dk.IS.z];})())",
+     "fov": 34
+    },
+    {
+     "f": 111,
+     "pos": "JSON.stringify([__dk.IS.x+2.6, 2.4, __dk.IS.z+5.2])",
+     "look": "JSON.stringify([__dk.IS.x, 0.9, __dk.IS.z])",
+     "fov": 36
+    },
+    {
+     "f": 150,
+     "pos": "JSON.stringify([__dk.IS.x+2.6, 2.4, __dk.IS.z+5.2])",
+     "look": "JSON.stringify([__dk.IS.x, 0.9, __dk.IS.z])",
+     "fov": 36
+    },
+    {
+     "f": 151,
+     "pos": [
+      2.4,
+      3.8,
+      8.2
+     ],
+     "look": [
+      -2.2,
+      3.3,
+      0.4
+     ],
+     "fov": 36
+    },
+    {
+     "f": 230,
+     "pos": [
+      1.9,
+      3.8,
+      7.4
+     ],
+     "look": [
+      -2.2,
+      3.4,
+      0.4
+     ],
+     "fov": 36
+    }
+   ],
+   "speed": [
+    {
+     "f": 1,
+     "s": 1
+    }
+   ]
+  },
+  {
+   "id": "S09",
+   "seed": 11,
+   "frames": 132,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ],
+    [
+     "eval",
+     "__dk.snap('armL'); 'ok'"
+    ],
+    [
+     "adv",
+     0.1,
+     24
+    ],
+    [
+     "eval",
+     "for (const f of __dk.flyers) f.p.state; __dk.goto(-2.0, 2.4); 'ok'"
+    ],
+    [
+     "adv",
+     3,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 8,
+     "js": "__dk.H.ai='idle'; __dk.H.atkT=99; __dk.look()"
+    },
+    {
+     "f": 12,
+     "js": "(()=>{const cx=-2.4+(__dk.H.x+2.4)*0.48; __dk.H.cover.set(cx,0,0.55); __dk.goto(cx,0.55); return 'ok';})()"
+    },
+    {
+     "f": 36,
+     "js": "__dk.say('minion','Behold! Curtains!')"
+    },
+    {
+     "f": 76,
+     "js": "__dk.say('hero','Nice cape, actually.')"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      1.6,
+      3,
+      8.6
+     ],
+     "look": [
+      -1,
+      2.3,
+      0.4
+     ],
+     "fov": 38
+    },
+    {
+     "f": 132,
+     "pos": [
+      1.2,
+      3,
+      8
+     ],
+     "look": [
+      -1,
+      2.3,
+      0.4
+     ],
+     "fov": 36
+    }
+   ]
+  },
+  {
+   "id": "S10",
+   "seed": 11,
+   "frames": 192,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ],
+    [
+     "eval",
+     "__dk.goto(-0.2, 2.8); 'ok'"
+    ],
+    [
+     "adv",
+     1.5,
+     24
+    ],
+    [
+     "eval",
+     "__dk.goto(null); __dk.crack('legR',2.6); __dk.crack('legL',2.6); 'ok'"
+    ]
+   ],
+   "events": [
+    {
+     "f": 4,
+     "js": "__dk.KS.ai='choose'; __dk.whisper(2)"
+    },
+    {
+     "f": 5,
+     "js": "__dk.say('king','THE EARTH OBEYS ME!')"
+    },
+    {
+     "f": 21,
+     "js": "__dk.snap('head')"
+    },
+    {
+     "f": 40,
+     "js": "(()=>{const f=__dk.flyers.find(f=>f.p.name==='head'); if(f) __dk.goto(f.land.x, f.land.z); return 'go';})()"
+    },
+    {
+     "f": 70,
+     "js": "__dk.look()"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      1.6,
+      1.7,
+      9.6
+     ],
+     "look": [
+      -2,
       2.6,
       0.5
      ],
+     "fov": 40
+    },
+    {
+     "f": 40,
+     "pos": [
+      1.6,
+      1.9,
+      9.4
+     ],
+     "look": [
+      -1.6,
+      2.6,
+      0.6
+     ],
+     "fov": 40
+    },
+    {
+     "f": 192,
+     "pos": [
+      2.2,
+      2.6,
+      8.4
+     ],
+     "look": "JSON.stringify([__dk.IS.x, 1.2, __dk.IS.z])",
      "fov": 36
     }
    ],
@@ -72,12 +637,327 @@
      "s": 1
     },
     {
-     "f": 18,
+     "f": 16,
      "s": 1
     },
     {
      "f": 20,
-     "s": 0.35
+     "s": 0.25
+    },
+    {
+     "f": 64,
+     "s": 0.25
+    },
+    {
+     "f": 76,
+     "s": 1
+    }
+   ]
+  },
+  {
+   "id": "S11a",
+   "seed": 12,
+   "frames": 72,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "eval",
+     "__dk.round(3); 'ok'"
+    ],
+    [
+     "adv",
+     9,
+     24
+    ],
+    [
+     "eval",
+     "__dk.crack('armR',1.5); __dk.goto(1.6, 2.4); 'ok'"
+    ],
+    [
+     "adv",
+     1.2,
+     24
+    ],
+    [
+     "eval",
+     "__dk.goto(null); 'ok'"
+    ]
+   ],
+   "events": [
+    {
+     "f": 2,
+     "js": "__dk.SQS.ai='point'; __dk.SQS.t=3; 'ok'"
+    },
+    {
+     "f": 4,
+     "js": "__dk.say('squire','SIR! SIR! THE ARM!')"
+    },
+    {
+     "f": 26,
+     "js": "__dk.goto(__dk.SQS.x, __dk.SQS.z)"
+    },
+    {
+     "f": 30,
+     "js": "__dk.dash()"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      6.6,
+      2.4,
+      7.6
+     ],
+     "look": "JSON.stringify([__dk.SQS.x-1.2, 1.3, __dk.SQS.z])",
+     "fov": 38
+    },
+    {
+     "f": 72,
+     "pos": [
+      6.2,
+      2.4,
+      7
+     ],
+     "look": "JSON.stringify([__dk.SQS.x-1.2, 1.2, __dk.SQS.z])",
+     "fov": 38
+    }
+   ]
+  },
+  {
+   "id": "S11b",
+   "seed": 13,
+   "frames": 60,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "eval",
+     "__dk.round(5); 'ok'"
+    ],
+    [
+     "adv",
+     9,
+     24
+    ],
+    [
+     "eval",
+     "__dk.BDS.verseT = 5; 'ok'"
+    ]
+   ],
+   "events": [],
+   "cam": [
+    {
+     "f": 1,
+     "pos": "JSON.stringify([__dk.BDS.x+3.5, 3.0, __dk.BDS.z+6])",
+     "look": "JSON.stringify([__dk.BDS.x-2.2, 1.9, __dk.BDS.z+0.3])",
+     "fov": 40
+    },
+    {
+     "f": 60,
+     "pos": "JSON.stringify([__dk.BDS.x+3.0, 2.9, __dk.BDS.z+5.4])",
+     "look": "JSON.stringify([__dk.BDS.x-2.2, 1.9, __dk.BDS.z+0.3])",
+     "fov": 40
+    }
+   ]
+  },
+  {
+   "id": "S11c",
+   "seed": 14,
+   "frames": 60,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "eval",
+     "__dk.round(7); 'ok'"
+    ],
+    [
+     "adv",
+     8,
+     24
+    ],
+    [
+     "eval",
+     "__dk.crack('armR',1.8); 'ok'"
+    ]
+   ],
+   "events": [
+    {
+     "f": 2,
+     "js": "__dk.look()"
+    },
+    {
+     "f": 4,
+     "js": "__dk.say('hero','Mirror, mirror, show me...')"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      3.8,
+      2.6,
+      6.8
+     ],
+     "look": [
+      -0.4,
+      2,
+      0.2
+     ],
+     "fov": 40
+    },
+    {
+     "f": 60,
+     "pos": [
+      3.4,
+      2.6,
+      6.2
+     ],
+     "look": [
+      -0.4,
+      2,
+      0.2
+     ],
+     "fov": 40
+    }
+   ]
+  },
+  {
+   "id": "S11d",
+   "seed": 15,
+   "frames": 84,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ],
+    [
+     "eval",
+     "__dk.setSpare('head'); 'ok'"
+    ],
+    [
+     "adv",
+     0.2,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 6,
+     "js": "__dk.say('king','I FEEL... SEASONAL.')"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      0.4,
+      4,
+      3.6
+     ],
+     "look": [
+      -2.3,
+      4.1,
+      0
+     ],
+     "fov": 30
+    },
+    {
+     "f": 84,
+     "pos": [
+      0,
+      4.1,
+      3
+     ],
+     "look": [
+      -2.3,
+      4.2,
+      0
+     ],
+     "fov": 30
+    }
+   ]
+  },
+  {
+   "id": "S12",
+   "seed": 16,
+   "frames": 56,
+   "setup": [
+    [
+     "eval",
+     "__dk.quiet(true); __dk.start('normal'); __dk.S.diff = Object.assign({}, __dk.S.diff, {sus: 0}); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ],
+    [
+     "eval",
+     "__dk.setSpare('head'); __dk.setSpare('armL'); __dk.goto(-0.9, 1.4); 'ok'"
+    ],
+    [
+     "adv",
+     1.5,
+     24
+    ],
+    [
+     "eval",
+     "__dk.H.hp = 1; __dk.KS.ai='choose'; __dk.whisper(1); 'ok'"
+    ],
+    [
+     "adv",
+     1.2,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 20,
+     "js": "__dk.say('king','AND STAY OUT! ...minion, my back.')"
+    }
+   ],
+   "cam": [
+    {
+     "f": 1,
+     "pos": [
+      2.4,
+      2.6,
+      8.6
+     ],
+     "look": [
+      -2,
+      2.8,
+      0.4
+     ],
+     "fov": 36
+    },
+    {
+     "f": 144,
+     "pos": [
+      1.4,
+      2.9,
+      7
+     ],
+     "look": [
+      -2,
+      3,
+      0.4
+     ],
+     "fov": 36
     }
    ]
   }

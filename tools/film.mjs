@@ -38,10 +38,12 @@ function keyAt(keys, f, prop) {
 const log = [];
 for (const shot of spec.shots) {
   if (only && !only.includes(shot.id)) continue;
+  let page = null, curF = 'setup';
+  try {
   const t0 = Date.now();
   const out = path.resolve('capture/film', shot.id); fs.mkdirSync(out, { recursive: true });
   const fps = shot.fps || spec.fps || 24, vp = shot.vp || spec.vp || [1920, 1080];
-  const page = await browser.newPage({ viewport: { width: vp[0], height: vp[1] } });
+  page = await browser.newPage({ viewport: { width: vp[0], height: vp[1] } });
   page.on('pageerror', (e) => log.push(shot.id + ' [pageerror] ' + e.message));
   await page.goto('http://localhost:4322/?debug&film&seed=' + (shot.seed || 7));
   await page.waitForFunction(() => window.__dk, null, { timeout: 30000 });
@@ -49,6 +51,7 @@ for (const shot of spec.shots) {
   const js = (c) => ev((c) => { try { return String((0, eval)(c)); } catch (e) { return 'ERR ' + e.message; } }, c);
   await ev(() => window.__dk.manual(true));
   for (const st of shot.setup || []) {
+    curF = 'setup ' + JSON.stringify(st).slice(0, 60);
     if (st[0] === 'eval') { const r = await js(st[1]); if (r.startsWith('ERR')) log.push(shot.id + ' setup ' + r); }
     else if (st[0] === 'adv') await ev(([s, f]) => window.__dk.advance(s, f), [st[1], st[2] || 24]);
   }
@@ -58,6 +61,7 @@ for (const shot of spec.shots) {
   if (mode !== 'png') { const b = await ev(() => window.__dk.glb('static')); fs.writeFileSync(path.join(out, 'static.glb'), Buffer.from(b, 'base64')); }
   const N = shot.frames;
   for (let f = 1; f <= N; f++) {
+    curF = f;
     await ev((t) => window.__dk.logT(t), (f - 1) / fps);
     for (const e of (shot.events || []).filter((e) => e.f === f)) { const r = await js(e.js); if (r.startsWith('ERR')) log.push(shot.id + ' f' + f + ' ' + r); }
     const k = shot.cam || [];
@@ -67,7 +71,7 @@ for (const shot of spec.shots) {
     const fov = keyAt(k, f, 'fov') || 40, shake = keyAt(k, f, 'shake') ?? 1;
     if (pos && look) await ev(([p, l, fv, sh]) => window.__dk.cam(p, l, fv, sh), [pos, look, fov, shake]);
     await ev(() => window.__dk.advance(0.0001, 10000)); // apply the camera without moving the game
-    if (mode !== 'glb') await page.screenshot({ path: path.join(out, 'f' + String(f).padStart(4, '0') + '.png') });
+    if (mode !== 'glb') { let ok = false; for (let tr = 0; tr < 4 && !ok; tr++) { try { await page.screenshot({ path: path.join(out, 'f' + String(f).padStart(4, '0') + '.png'), timeout: 15000 }); ok = true; } catch (e) { log.push(shot.id + ' f' + f + ' screenshot retry ' + tr); await ev(() => window.__dk.advance(0.0001, 10000)).catch(() => {}); await new Promise((r) => setTimeout(r, 500)); } } if (!ok) throw new Error('screenshot failed 4x'); }
     if (mode !== 'png') {
       const b = await ev(() => window.__dk.glb('dynamic')); fs.writeFileSync(path.join(out, 'f' + String(f).padStart(4, '0') + '.glb'), Buffer.from(b, 'base64'));
       const info = await ev(() => window.__dk.snapInfo());
@@ -85,6 +89,7 @@ for (const shot of spec.shots) {
   const st = await ev(() => window.__dk.state());
   log.push(shot.id + ' done ' + N + ' frames in ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s, ' + events.length + ' sound events; state ' + JSON.stringify(st));
   await page.close();
+  } catch (e) { log.push(shot.id + ' FAILED at f' + curF + ': ' + String(e.message).split('\n')[0]); try { await page?.close(); } catch {} }
 }
 await browser.close(); srv.close();
 console.log(log.join('\n'));

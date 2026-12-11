@@ -54,6 +54,7 @@ export const LINES = {
   kingPop: ['I MEANT TO DO THAT.', '...as I was saying.', 'A MERE FLESH WOUND.', 'Did you see that? No? GOOD.', 'TRICK OF THE LIGHT.', 'All part of the plan.'],
   kingSnap: { arm: ['...BEHOLD! MY OTHER ARM!', 'A FLESH WOUND.', 'MINION. FIX. NOW.', 'I AM... STRETCHING.'], leg: ['I SHALL KNEEL. ON PURPOSE.', 'I PREFER TO HOP.', 'MINION! THE LEG!'], head: ['mmf mmmf!', 'MMF MMMF MMMF!'] },
   kingSpare: { head: 'I FEEL... SEASONAL.', arm: 'IT IS A CANDLE OF DOOM.', leg: 'THIS LEG IS... ANTIQUE.' },
+  kingCatchHead: 'Minion. Report.',
   kingCatch: ['Smooth, minion.', 'NOBODY SAW THAT.', 'Good catch. Do not tell anyone.'],
   minionSnap: { arm: 'MY LIEGE! YOUR ARM!', leg: 'MY LIEGE! YOUR LEG!', head: 'MY LIEGE! YOUR... EVERYTHING!' },
   minionCover: ['Nothing to see here!', 'Look at this lovely cape!', 'Ta-daaa!', 'Behold! Curtains!'],
@@ -74,3 +75,6 @@ export const LINES = {
   mirror: ['Mirror, mirror, show me...', 'My shield sees ALL!'],
   shatter: { arm: 'The arm SHATTERED! Grab a spare from the chest!', leg: 'The leg SHATTERED! Grab a spare from the chest!', head: 'The head SHATTERED! Grab a spare from the chest!' },
 };
+
+// lines voiced for the trailer only (same King voice)
+export const FILM_LINES = { king: ['For nine hundred years, I have defeated every hero. Myself.'] };
