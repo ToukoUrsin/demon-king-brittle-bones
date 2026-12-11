@@ -144,6 +144,7 @@ function floatText(text, wp, color = '#fff', size = 52) {
   const now = S.rt; for (let i = floatsLive.length - 1; i >= 0; i--) if (now - floatsLive[i].t > 1.0) floatsLive.splice(i, 1);
   const hw = text.length * size * 0.33;
   for (let k = 0; k < 6; k++) { const hit = floatsLive.find((f) => Math.abs(f.x - x) < f.hw + hw && Math.abs(f.y - y) < (f.s + size) * 0.55); if (!hit) break; y = hit.y - (hit.s + size) * 0.6; }
+  for (const b of Object.values(bubbles)) { if (b.until <= S.rt || b.el.style.display === 'none') continue; const r = b.el.getBoundingClientRect(); if (r.width && Math.abs(r.left + r.width / 2 - x) < r.width / 2 + hw && y > r.top - size * 0.6 && y < r.bottom + size * 0.6) { if (size < 40) return; y = r.bottom + size * 0.65; } }
   x = clamp(x, hw + 8, W() - hw - 8); y = Math.max(size * 0.6 + (WH() < 500 ? 56 : 84), y);
   floatsLive.push({ x, y, hw, s: size, t: now });
   d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.color = color; d.style.fontSize = size + 'px'; worldEl.appendChild(d);
@@ -250,6 +251,8 @@ function snapPart(p, src) {
   later(0.15, () => { if (S.mode === 'fight') say('minion', LINES.minionSnap[k]); });
   later(0.9, () => { if (S.mode === 'fight' && p.state !== 'on') say('king', pick(LINES.kingSnap[k])); });
   if (!S.tut.catchHint) { S.tut.catchHint = true; hint('<b>SNAP!</b> Run to the red <b>X</b> and catch the bone before it hits the floor!', 4, 'catch', true); }
+  // round 1: the hero always turns round soon after the first snap, so hiding matters from the start
+  if (S.round === 1 && first) later(6.5, () => { if (S.mode === 'fight' && H.ai === 'idle' && !S.tut.popped) H.lookT = Math.min(H.lookT, 0.3); });
 }
 const markerPool = [];
 function makeMarkerCached() { const m = markerPool.find((m) => !m.visible) || (markerPool.push(makeMarker()), markerPool[markerPool.length - 1]); return m; }
@@ -356,14 +359,15 @@ function whisper(i) {
 }
 function kingSelfPick() {
   const av = ATTACKS.filter(attackAvailable); if (!av.length) return;
-  KS.attack = pick(av); KS.ai = 'windup'; KS.t = 0.65; KS.n++; KS.self = true;
+  const sw = av.find((a) => a.key === 'swing');
+  KS.attack = S.round === 1 && !S.tut.forced && KS.n >= 2 && sw ? sw : pick(av); KS.ai = 'windup'; KS.t = 0.65; KS.n++; KS.self = true;
   say('king', pick(LINES.kingSelf));
   if (!S.tut.selfHint) { S.tut.selfHint = true; hint('Without your whisper he attacks <b>sloppily</b>: half damage. Whisper with <b>1</b>, <b>2</b> or <b>3</b>!', 4, 'self'); }
   startAttack();
 }
 function startAttack() {
   const a = KS.attack;
-  if (S.round === 1 && KS.n === 3 && !S.tut.forced && a.key === 'swing' && PART.armR.state === 'on') { KS.forceSnap = true; S.tut.forced = true; }
+  if (S.round === 1 && KS.n >= 3 && !S.tut.forced && a.key === 'swing' && PART.armR.state === 'on') { KS.forceSnap = true; S.tut.forced = true; }
   if (a.key === 'roar') { sfx.roar(); }
   if (a.key === 'stomp') { /* lift the leg */ }
   if (!KS.forceSnap) say('king', pick(LINES.kingAttack[a.key]), 1.8);
@@ -585,7 +589,7 @@ function updateHero(dt) {
     }
     if (h.t <= 0) {
       if (!h.seenSaid && !S.covering && ex.v === 0) { addSus(-4, 'clean'); }
-      const peekAgain = S.learn.peek && h.blockedSaid && !h.peeked && rng() < 0.5;
+      const peekAgain = S.learn.peek && h.blockedSaid && !h.peeked;
       h.seenSaid = false; h.ai = 'idle'; h.atkT = Math.min(h.atkT, 0.8);
       if (peekAgain) { h.peeked = true; h.ai = 'look-tell'; h.t = 0.55; say('hero', pick(['...and AGAIN!', 'Double check!', 'Peek-a-boo!']), 1.2); sfx.look(); }
       else h.peeked = false;
@@ -660,14 +664,15 @@ function actionPress() {
   }
   // 2) next to the King: glue on the beat
   if (nearKing() && S.ringTarget) {
-    if (S.glue < 8) { hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); sfx.splat(); return; }
+    if (IS.jamT > 0) { sfx.splat(); return; }
+    if (S.glue < 8) { if (S.rt - (S.glueHintAt || -99) > 6) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 2.5, 'glue', true); } sfx.splat(); return; }
     S.glue -= 10;
     const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
     const p = S.ringTarget; const wp = partMid(p);
     let q;
     if (d < 0.07) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp, '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
     else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp, '#c8ffb8', 36); addGlueBlob(p); }
-    else { q = 0; S.stats.splats++; S.glue += 6; floatText('OFF BEAT', wp, '#88aa66', 30); addSus(1.5, 'splat'); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
+    else { q = 0; S.stats.splats++; S.glue += 6; addSus(1.5, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); if (S.offs.length >= 3) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', wp, '#ff9a3a', 40); } else floatText('OFF BEAT', wp, '#88aa66', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
     S.ringPhase = 0; S.beamT = 0.18;
     S.tut.glued = true; clearHint('glue1');
@@ -706,7 +711,7 @@ function updateImp(dt) {
   if (dirMove) { const dx = dirMove.x - IS.x, dz = dirMove.z - IS.z, d = Math.hypot(dx, dz); if (d > 0.12) { ix = dx / d; iz = dz / d; } else { ix = 0; iz = 0; } }
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const sp = 5.4 * S.mods.speed * (S.carry.length ? 0.92 : 1);
-  IS.dash -= dt; IS.dashCd -= dt;
+  IS.dash -= dt; IS.dashCd -= dt; IS.jamT = Math.max(0, (IS.jamT || 0) - dt);
   const tvx = ix * sp, tvz = iz * sp;
   IS.vx = damp(IS.vx, tvx, 14, dt); IS.vz = damp(IS.vz, tvz, 14, dt);
   let mx = IS.vx, mz = IS.vz;
@@ -856,6 +861,7 @@ function setupRound(retry) {
   S.carry = []; IS.x = KX - 1.8; IS.z = 1.9; IS.vx = IS.vz = 0;
   if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.6);
   S.sus = Math.min(12, Math.max(0, S.sus * 0.15));
+  const noSpare = S.spares < 1 && S.round > 1; if (noSpare) S.spares = 1;
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
   $('heroName').textContent = 'ROUND ' + S.round + ' · SIR BRANNOC ' + d.title.toUpperCase();
   later(2.1, () => say('hero', d.intro, 3.2));
@@ -863,6 +869,7 @@ function setupRound(retry) {
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
   if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
   if (S.round > 1) clearHint();
+  if (noSpare) later(5.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>. Catch everything!', 4, 'spare1'));
   banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title);
   updateTray(true);
 }
@@ -899,7 +906,7 @@ function heroLearns() {
 }
 function winRound() {
   if (S.mode !== 'fight') return;
-  clearHint(); S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
+  clearHint(); clearTalk(); S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
   sfx.win(); flash(0.35, '#ffd23a'); banner('ROUND WON!', pick(['The hero flees!', 'He suspects nothing!', 'Still in one piece!']));
   later(1.5, () => say('hero', pick(LINES.heroFlee), 2.0));
   later(2.1, () => say('king', pick(LINES.kingWin), 2.4));
@@ -945,6 +952,7 @@ function showTitle() {
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
     (IS_TOUCH ? '<div class="go">TAP A DIFFICULTY TO START</div></div>' : '<div class="go">PRESS SPACE TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · R start round · M mute · P pause</p></div>');
   ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { titleSel = el.dataset.k; audioInit(); startRun(titleSel, titleRound); }));
+  const go = ov.querySelector('.go'); if (go && IS_TOUCH) go.onclick = () => { audioInit(); startRun(titleSel || 'normal', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
 }
 let offered = [];
@@ -1010,7 +1018,7 @@ function togglePause() {
 
 // ---------- whisper tray ----------
 let trayKey = '';
-function kingPatience() { return S.round === 1 && !S.tut.whispered ? 1e9 : (S.round === 1 ? 6 : 4.5); }
+function kingPatience() { return S.round === 1 && !S.tut.whispered ? 10 : (S.round === 1 ? 6 : 4.5); }
 function selfIn() { const p = kingPatience(); return p > 1e8 ? 0 : Math.max(0, Math.ceil(p - KS.chooseT)); }
 function updateTray(force) {
   const tray = $('tray');

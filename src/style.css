@@ -43,7 +43,7 @@ canvas{display:block}
 #ring .target{position:absolute;left:-26px;top:-26px;width:46px;height:46px;border:4px solid #7dff6a;border-radius:50%;box-shadow:0 0 10px #7dff6a}
 #ring .closing{position:absolute;left:-60px;top:-60px;width:114px;height:114px;border:5px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #1d1030}
 #ring .lab{position:absolute;left:-40px;top:34px;width:80px;text-align:center;font-weight:900;font-size:13px;color:#fff;text-shadow:0 2px 0 #000}
-#hint{position:absolute;left:50%;bottom:98px;transform:translateX(-50%);background:rgba(20,8,40,.88);border:3px solid #120624;border-radius:12px;padding:8px 16px;font-weight:900;font-size:19px;text-shadow:0 2px 0 #000;white-space:normal;width:max-content;max-width:min(860px,calc(100vw - 40px));text-align:center;display:none}
+#hint{position:absolute;left:50%;bottom:122px;transform:translateX(-50%);background:rgba(20,8,40,.88);border:3px solid #120624;border-radius:12px;padding:8px 16px;font-weight:900;font-size:19px;text-shadow:0 2px 0 #000;white-space:normal;width:max-content;max-width:min(860px,calc(100vw - 40px));text-align:center;display:none}
 #hint b{color:#ffd23a}
 body.selfc #hint{transform:translate(-50%,-30px)}
 #hint.urgent{border-color:#ffd23a;animation:hot .35s infinite alternate}
