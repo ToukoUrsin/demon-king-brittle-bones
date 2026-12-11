@@ -1032,7 +1032,7 @@ let paused = false;
 function togglePause() {
   if (S.mode !== 'fight') return;
   paused = !paused;
-  if (paused) { ov.innerHTML = '<div class="card0"><h1>PAUSED</h1><p>The King is having a little sit-down.</p><div><span class="btn" id="bRes">P · RESUME</span><span class="btn alt" id="bMenu">MENU</span></div></div>'; $('bRes').onclick = togglePause; $('bMenu').onclick = () => { paused = false; showTitle(); }; }
+  if (paused) { ov.innerHTML = '<div class="card0"><h1>PAUSED</h1><p>The King is having a little sit-down.</p><div><span class="btn" id="bRes">P / ESC · RESUME</span><span class="btn alt" id="bMenu">MENU</span></div></div>'; $('bRes').onclick = togglePause; $('bMenu').onclick = () => { paused = false; showTitle(); }; }
   else closeOverlay();
 }
 
