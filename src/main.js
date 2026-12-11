@@ -218,7 +218,7 @@ function shieldBash() {
   if (S.mode !== 'fight' || H.ai === 'flee' || H.ai === 'enter' || H.ai === 'noticed') return;
   const p = weightedPart(attachedParts()); if (!p) return;
   floatText('SHIELD BASH!', new THREE.Vector3(H.x, 3.6, H.z), '#ffb36a', 40); sfx.heroHit(); S.shake = Math.max(S.shake, 0.4); KS.flinch = 1;
-  p.cracks = Math.max(p.cracks, S.mods.maxC); crackPart(p, 0.01, 'hero');
+  p.cracks = Math.max(p.cracks, S.mods.maxC); S.quietSnap = true; crackPart(p, 0.01, 'hero'); S.quietSnap = false;
   if (!S.tut.bashHint) { S.tut.bashHint = true; hint('<b>Shield bash!</b> A bone flew off: catch it at the red X, then pop it back in.', 4, 'bash', true); }
 }
 function kingWhole() { let s = 0; for (const p of parts) s += p.state === 'on' ? 1 - 0.6 * clamp(p.cracks / S.mods.maxC, 0, 1) : 0; return s / parts.length; }
@@ -267,7 +267,7 @@ function snapPart(p, src) {
   flyers.push({ p, t: 0, T, g, marker, land: new THREE.Vector3(tx, 0, tz) });
   sfx.snap(); S.shake = Math.max(S.shake, 0.5);
   burst(wp, 14);
-  floatText('SNAP!', wp.clone().add(new THREE.Vector3(0, 0.6, 0)), '#ffe14a', 62);
+  if (!S.quietSnap) floatText('SNAP!', wp.clone().add(new THREE.Vector3(0, 0.6, 0)), '#ffe14a', 62);
   // slow motion: long the first time, a beat after that
   const first = !S.tut.firstSnap; S.tut.firstSnap = true;
   slowmo(first ? 1.1 : 0.35, first ? 0.3 : 0.5);
