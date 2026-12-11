@@ -103,7 +103,7 @@ export function buildCauldron(scene, x, z) {
   const fire = mesh(geo.cone(0.3, 0.4, 5), M(0xff8a1a, { emissive: 0xff5a00, emissiveIntensity: 1.6 }), 0, 0.12, 0, c, true);
   const light = new THREE.PointLight(0x7dff6a, 4, 5, 1.5); light.position.set(0, 1.8, 0); c.add(light);
   const sign = makeLabelSprite('GLUE', '#7dff6a'); sign.position.set(0, 2.15, 0); c.add(sign);
-  return { group: c, goo, bub, fire, light };
+  return { group: c, goo, bub, fire, light, sign };
 }
 
 export function buildChest(scene, x, z) {

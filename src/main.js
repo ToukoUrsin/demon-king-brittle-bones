@@ -22,6 +22,7 @@ const SPARE_FX = {
   arm: { dmg: 1.3, name: 'CANDLE SWING', desc: 'sets his hair on fire' },
   leg: { dmg: 1.25, name: 'CHAIR STOMP', desc: 'huge creaky quake' },
 };
+const ICON_SVG = {"calcium":"<path d=\"M6 7h12l-1.5 14h-9z\" fill=\"currentColor\"/><path d=\"M13 7l3-5\" stroke=\"currentColor\" stroke-width=\"2\" fill=\"none\"/>","glue":"<path d=\"M12 2C9 7 6 10 6 14a6 6 0 0 0 12 0c0-4-3-7-6-12z\" fill=\"currentColor\"/>","femur":"<g fill=\"currentColor\"><circle cx=\"5\" cy=\"7\" r=\"2.6\"/><circle cx=\"7\" cy=\"5\" r=\"2.6\"/><circle cx=\"17\" cy=\"19\" r=\"2.6\"/><circle cx=\"19\" cy=\"17\" r=\"2.6\"/></g><path d=\"M6 6l12 12\" stroke=\"currentColor\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>","cape":"<path d=\"M8 3h8l5 18c-3-2-6-2-9 0-3-2-6-2-9 0z\" fill=\"currentColor\"/>","sneakers":"<path d=\"M3 17v-5l4-1 3-5 3 1-1 4 5 2c2 .5 4 2 4 4v1H3z\" fill=\"currentColor\"/>","magnet":"<path d=\"M5 3h4v9a3 3 0 0 0 6 0V3h4v9a7 7 0 0 1-14 0z\" fill=\"currentColor\"/>","molasses":"<path d=\"M4 10a8 8 0 0 1 16 0z\" fill=\"currentColor\"/><path d=\"M5 10l7 8 7-8M12 10v8\" stroke=\"currentColor\" stroke-width=\"1.6\" fill=\"none\"/><rect x=\"10\" y=\"18\" width=\"4\" height=\"4\" fill=\"currentColor\"/>","pep":"<path d=\"M13 2L4 14h6l-1 8 9-12h-6z\" fill=\"currentColor\"/>","ears":"<path d=\"M3 10v4h4l9 6V4L7 10z\" fill=\"currentColor\"/><path d=\"M19 8a5 5 0 0 1 0 8\" stroke=\"currentColor\" stroke-width=\"2\" fill=\"none\"/>","marrow":"<path d=\"M12 21l-8-8a5 5 0 0 1 8-6 5 5 0 0 1 8 6z\" fill=\"currentColor\"/>","nap":"<path d=\"M15 3a9 9 0 1 0 6 13A7 7 0 0 1 15 3z\" fill=\"currentColor\"/>"};
 const SPARE_NAME = { head: 'PUMPKIN HEAD', arm: 'CANDLESTICK ARM', leg: 'CHAIR LEG' };
 
 // ---------- renderer / scene ----------
@@ -159,7 +160,7 @@ let hintKey = '', hintUntil = 0;
 function hint(html, dur = 4, key, urgent) {
   if (S.mode !== 'fight') return;
   if (IS_TOUCH) html = html.replace('press <b>1</b>, <b>2</b> or <b>3</b> (or click a card)', '<b>tap a card</b>').replace('(SHIFT, or SPACE away from the King)', '(DASH button)').replace('press <b>SPACE</b>', 'tap <b>SPACE</b>');
-  const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; el.className = urgent ? 'urgent' : '';
+  const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; el.className = urgent ? 'urgent' : ''; hintRect = null;
   hintKey = key || html; hintUntil = S.rt + dur;
 }
 function clearHint(key) { if (!key || hintKey === key) { $('hint').style.display = 'none'; hintKey = ''; } }
@@ -332,7 +333,7 @@ function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeSc
 
 function addSus(v, why) {
   if (S.mode !== 'fight') return;
-  if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.6 : 1);
+  if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.6 : 1.15);
   if (v > 0 && why) { const w = (S.why = S.why || {}); const o = w[why]; w[why] = { v: (o && S.rt - o.t < 1.2 ? o.v : 0) + v, t: S.rt }; }
   S.sus = clamp(S.sus + v, 0, 100);
   // round 1: while you are still learning (first 40 s, nothing caught or popped yet) the hero cannot quite put it together
@@ -374,7 +375,7 @@ function kingSelfPick() {
 }
 function startAttack() {
   const a = KS.attack;
-  if (S.round === 1 && KS.n >= 3 && !S.tut.forced && a.key === 'swing' && PART.armR.state === 'on') { KS.forceSnap = true; S.tut.forced = true; }
+  if (S.round === 1 && KS.n >= 3 && !S.tut.forced && (a.key === 'roar' ? PART.head.state === 'on' : a.key === 'swing' ? (PART.armR.state === 'on' || PART.armL.state === 'on') : PART.legR.state === 'on')) { KS.forceSnap = true; S.tut.forced = true; }
   if (a.key === 'roar') { sfx.roar(); }
   if (a.key === 'stomp') { /* lift the leg */ }
   if (!KS.forceSnap) say('king', pick(LINES.kingAttack[a.key]), 1.8);
@@ -389,7 +390,8 @@ function resolveAttack() {
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
     for (let i = 0; i < 3; i++) later(i * 0.08, () => wave(KX + 1.0, KZ, 0xffe14a, 1.6, 0.7, 4.3 + K.body.position.y, true, 1));
-    crackPart(PART.head, 0.85 * kc, 'self');
+    if (KS.forceSnap) PART.head.cracks = Math.max(PART.head.cracks, S.mods.maxC - 0.01);
+    crackPart(PART.head, 0.85 * kc, 'self'); KS.forceSnap = false;
     S.shake = Math.max(S.shake, 0.25);
     stunHero(1.5 * S.mods.earT * (sp ? 1.6 : 1));
     if (sp) { burst(new THREE.Vector3(KX + 1.0, 4.4, KZ), 12); floatText('PUMPKIN SEEDS!', new THREE.Vector3(H.x, 4.4, H.z), '#ff9a2a', 34); }
@@ -405,7 +407,8 @@ function resolveAttack() {
     sfx.stomp(); S.shake = Math.max(S.shake, 0.6); wave(KX + 0.6, KZ + 0.4, 0xffd23a, 6, 0.55); wave(KX + 0.6, KZ + 0.4, 0xffffff, 4, 0.4);
     // two legs flying to two far X marks cannot both be caught: one stomp snaps at most one leg
     const lr = PART.legR, ll = PART.legL, lim = S.mods.maxC - 0.05;
-    crackPart(lr, 0.6 * kc, 'self');
+    if (KS.forceSnap) lr.cracks = Math.max(lr.cracks, S.mods.maxC - 0.01);
+    crackPart(lr, 0.6 * kc, 'self'); KS.forceSnap = false;
     if (lr.state !== 'on' && ll.state === 'on') ll.cracks = Math.min(lim, ll.cracks + 0.6 * kc); else crackPart(ll, 0.6 * kc, 'self');
     for (const f of flyers) f.p.vel.y += 1.5;
     if (sp) { wave(KX + 0.6, KZ + 0.4, 0xb07a3a, 8, 0.7); floatText('CREAK... BOOM!', new THREE.Vector3(H.x, 4.4, H.z), '#e0b070', 34); }
@@ -986,7 +989,7 @@ function showCards() {
   while (offered.length < 3 && pool.length) offered.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
   const next = roundDef(S.round + 1);
   ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>The Royal Infirmary put him back together and eased every crack.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one gift (<span class="k">1</span><span class="k">2</span><span class="k">3</span> or click)</p><div class="cards">' +
-    offered.map((c, i) => '<div class="c" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + c.icon + '</div><div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
+    offered.map((c, i) => '<div class="c" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + (ICON_SVG[c.id] ? '<svg viewBox="0 0 24 24" width="58%" height="58%">' + ICON_SVG[c.id] + '</svg>' : c.icon) + '</div><div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
   ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => { if (S.rt - ovShownAt >= 0.9 && downAt > ovShownAt) chooseCard(+el.dataset.i); }));
 }
 function applyCard(c) {
@@ -1082,16 +1085,19 @@ function updateTray(force) {
 }
 
 // ---------- HUD ----------
+let hintRect = null;
 function updateHud() {
+  if (S.mode === 'fight') { chest.sign.visible = S.round === 1 || parts.some((p) => p.state === 'shattered'); cauldron.sign.visible = S.round === 1 || S.glue < 40; } else { chest.sign.visible = cauldron.sign.visible = true; }
   // the hint never hides what you need to see: it fades when the gold circle, a landing X or the imp is under it
   const hEl = $('hint');
   if (hEl.style.display === 'block') {
-    const r = hEl.getBoundingClientRect(); const pts = [];
+    if (!hEl.classList.contains('top')) hintRect = hEl.getBoundingClientRect();
+    const r = hintRect || hEl.getBoundingClientRect(); const pts = [];
     if (H.ai === 'look-tell' || H.ai === 'look') pts.push(H.cover);
     for (const f of flyers) pts.push(f.land);
     pts.push(new THREE.Vector3(IS.x, 0.4, IS.z));
     if (S.glue < 40) pts.push(new THREE.Vector3(CAUL.x, 0.8, CAUL.z));
-    hEl.classList.toggle('ghost', pts.some((v) => { const [x, y] = scr(v); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 20; }));
+    hEl.classList.toggle('top', pts.some((v) => { const [x, y] = scr(v); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 20; }));
   }
   $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
   $('sus').style.width = S.sus + '%';
