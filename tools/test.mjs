@@ -48,6 +48,17 @@ if (mode === 'shots') {
   
   const st = await ev(() => window.__dk.state()); logs.push('STATE ' + JSON.stringify(st));
 }
+if (mode === 'script') {
+  // node tools/test.mjs script SEED file.json : {"viewport":[w,h],"steps":[["eval","js"],["adv",sec,fps],["shot","name"]]}
+  const sc = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
+  if (sc.viewport) await page.setViewportSize({ width: sc.viewport[0], height: sc.viewport[1] });
+  for (const st of sc.steps) {
+    if (st[0] === 'eval') { const r = await ev((c) => { try { return String((0, eval)(c)); } catch (e) { return 'ERR ' + e.message; } }, st[1]); if (r && r !== 'undefined') logs.push('EVAL ' + r); }
+    else if (st[0] === 'adv') await ev(([s, f]) => window.__dk.advance(s, f), [st[1], st[2] || 12]);
+    else if (st[0] === 'shot') await shot(st[1]);
+  }
+  logs.push('STATE ' + JSON.stringify(await ev(() => window.__dk.state())));
+}
 if (mode === 'balance') {
   const res = [];
   for (const diff of ['easy', 'normal', 'hard']) for (const skill of [0.9, 0.6, 0.35]) for (const sd of [1, 2, 3, 4]) {

@@ -141,12 +141,18 @@ export function buildKing() {
   mesh(geo.cyl(0.78, 1.25, 1.55, 7), robe, 0, 1.55, 0, body);
   mesh(geo.cyl(1.27, 1.27, 0.14, 7), gd, 0, 0.8, 0, body);
   // chest with a ribcage
-  const chest = mesh(geo.cyl(0.95, 0.75, 1.3, 7), robeD, 0, 2.85, 0, body);
-  for (let i = 0; i < 4; i++) {
-    const r = mesh(geo.tor(0.62 - i * 0.04, 0.06, 4, 10, Math.PI * 0.9), M(COL.bone), 0.42, 3.25 - i * 0.24, 0, body);
-    r.rotation.set(0, Math.PI / 2, 0); r.rotation.z = Math.PI * 0.05 + Math.PI;
+  // open mantle at the back, the ribcage shows at the front and sides
+  const mantleM = M(COL.robeDark, { side: THREE.DoubleSide });
+  mesh(new THREE.CylinderGeometry(1.0, 0.8, 1.35, 9, 1, true, Math.PI * 0.92, Math.PI * 1.16), mantleM, 0, 2.85, 0, body);
+  mesh(geo.cyl(0.4, 0.36, 1.3, 7), M(0x241032), 0, 2.85, 0, body); // dark core
+  mesh(geo.cyl(0.13, 0.13, 1.4, 6), M(COL.bone), -0.25, 2.85, 0, body); // spine
+  const boneM = M(COL.bone);
+  for (let i = 0; i < 5; i++) {
+    const rg = new THREE.Group(); rg.position.set(-0.05, 3.32 - i * 0.22, 0); rg.rotation.y = Math.PI * 0.45; body.add(rg);
+    const rad = 0.78 - Math.abs(i - 1.2) * 0.06;
+    const r = mesh(geo.tor(rad, 0.075, 4, 12, Math.PI * 0.9), boneM, 0, 0, 0, rg); r.rotation.x = Math.PI / 2;
   }
-  mesh(geo.box(0.12, 1.1, 0.12), M(COL.bone), 0.62, 2.85, 0, body); // sternum
+  mesh(geo.box(0.14, 1.0, 0.2), boneM, 0.74, 2.95, 0, body); // sternum
   mesh(geo.cyl(0.7, 0.98, 0.25, 7), gd, 0, 2.25, 0, body); // belt
   mesh(geo.box(0.3, 0.3, 0.3), M(0xff3a3a, { emissive: 0xaa0000, emissiveIntensity: 0.6 }), 0.95, 2.25, 0, body); // buckle gem
   // pauldrons

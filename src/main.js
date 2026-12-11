@@ -29,7 +29,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2b1650);
 scene.fog = new THREE.Fog(0x2b1650, 22, 46);
 const camera = new THREE.PerspectiveCamera(40, W() / WH(), 0.1, 100);
-const CAM_BASE = new THREE.Vector3(0.4, 7.6, 15.8), CAM_LOOK = new THREE.Vector3(-0.7, 2.3, 0.5);
+const CAM_BASE = new THREE.Vector3(0.3, 7.1, 14.6), CAM_LOOK = new THREE.Vector3(-0.7, 2.3, 0.5);
 function fitCamera() {
   camera.aspect = W() / WH();
   // keep the arena in view on narrow screens
@@ -640,6 +640,14 @@ function updateImp(dt) {
   if (keys.has('KeyW') || keys.has('ArrowUp')) iz -= 1;
   if (keys.has('KeyS') || keys.has('ArrowDown')) iz += 1;
   ix += touch.x; iz += touch.y;
+  if (mouse.held) {
+    mouse.ndc.set((mouse.x / W()) * 2 - 1, -(mouse.y / WH()) * 2 + 1);
+    mouse.ray.setFromCamera(mouse.ndc, camera);
+    if (mouse.ray.ray.intersectPlane(mouse.plane, mouse.hit)) {
+      const dx = mouse.hit.x - IS.x, dz = mouse.hit.z - IS.z, d = Math.hypot(dx, dz);
+      if (d > 0.25) { const k = Math.min(1, d / 0.8); ix += (dx / d) * k; iz += (dz / d) * k; }
+    }
+  }
   if (bot.on) { const b = botMove(); ix = b[0]; iz = b[1]; }
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const sp = 5.4 * S.mods.speed * (S.carry.length ? 0.92 : 1);
@@ -837,7 +845,7 @@ function showTitle() {
     '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Keep him in one piece, and never let the hero notice.</p>' +
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
     '<div class="how"><div>WASD / ARROWS</div><div>run</div><div>1 2 3</div><div>whisper his next attack: ROAR · SWING · STOMP</div><div>SPACE by the King</div><div>glue cracks on the beat · pop a bone back in</div><div>red X</div><div>catch a snapped bone before it shatters</div><div>gold circle</div><div>hide him from the hero when he LOOKS</div><div>SHIFT</div><div>dash (bonk sidekicks)</div></div>' +
-    '<div class="go">PRESS SPACE TO SERVE YOUR LIEGE</div><p class="sub">M mute · P pause · works with a mouse too</p></div>';
+    '<div class="go">PRESS SPACE TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>';
   ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { titleSel = el.dataset.k; audioInit(); startRun(titleSel); }));
 }
 let offered = [];
@@ -1008,7 +1016,17 @@ function animateWorld(dt) {
 
 // ---------- camera ----------
 const camPos = CAM_BASE.clone(), camLook = CAM_LOOK.clone();
+let dirCam = null; // film director camera: {pos, look, fov}
 function updateCamera(dt, rdt) {
+  if (dirCam) {
+    const n = (k) => Math.sin(S.rt * 37.1 + k * 11.3) * Math.sin(S.rt * 23.7 + k * 5.1);
+    S.shake = Math.max(0, S.shake - rdt * 2.2); const shk = S.shake * S.shake * 0.25 * (dirCam.shake ?? 1);
+    camera.position.set(dirCam.pos[0] + n(1) * shk, dirCam.pos[1] + n(2) * shk, dirCam.pos[2]);
+    camera.lookAt(dirCam.look[0], dirCam.look[1], dirCam.look[2]);
+    if (dirCam.fov && camera.fov !== dirCam.fov) { camera.fov = dirCam.fov; camera.updateProjectionMatrix(); }
+    S.punch = Math.max(0, S.punch - rdt * 1.6);
+    return;
+  }
   const tgtPos = CAM_BASE.clone(), tgtLook = CAM_LOOK.clone();
   if (S.mode === 'title') { tgtPos.x += Math.sin(S.rt * 0.25) * 2.5; tgtPos.y -= 1.2; tgtPos.z -= 3; tgtLook.set(KX + 1, 2.6, 0); }
   else {
@@ -1057,6 +1075,21 @@ addEventListener('blur', () => { keys.clear(); if (S.mode === 'fight' && !paused
 addEventListener('pointerdown', () => { audioInit(); voiceInit(); });
 $('muteBtn').onclick = () => { audioInit(); setMuted(!isMuted()); $('muteBtn').textContent = isMuted() ? '\u{1F507}' : '\u{1F50A}'; };
 $('pauseBtn').onclick = () => togglePause();
+
+// mouse: hold the left button to run to the cursor, right button = SPACE
+const mouse = { held: false, x: 0, y: 0, ndc: new THREE.Vector2(), ray: new THREE.Raycaster(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit: new THREE.Vector3() };
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  if (e.button === 0) { mouse.held = true; renderer.domElement.setPointerCapture(e.pointerId); }
+  else if (e.button === 2 && S.mode === 'fight' && !paused) actionPress();
+});
+renderer.domElement.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+const mouseUp = (e) => { if (e.button === 0 || e.type !== 'pointerup') mouse.held = false; };
+renderer.domElement.addEventListener('pointerup', mouseUp);
+renderer.domElement.addEventListener('pointercancel', mouseUp);
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('blur', () => { mouse.held = false; });
 
 // touch: a stick, an action button and a dash button
 const touch = { x: 0, y: 0 };
@@ -1174,5 +1207,8 @@ if (DEBUG || FILM) {
     look: () => startLook(false),
     state: () => ({ mode: S.mode, round: S.round, sus: Math.round(S.sus), glue: Math.round(S.glue), spares: S.spares, heroHp: Math.round(H.hp), heroAi: H.ai, kingAi: KS.ai, carry: S.carry.length, flyers: flyers.length, stats: S.stats, parts: parts.map((p) => p.name + ':' + p.state + ':' + p.cracks.toFixed(1)).join(' '), plan: bot.plan }),
     seed: (s) => { rng = mulberry32(s); },
+    cam: (pos, look, fov, shake) => { if (!pos) { dirCam = null; fitCamera(); return; } dirCam = { pos, look, fov, shake }; },
+    clean: (lvl = 1) => { document.body.classList.toggle('clean', lvl >= 1); document.body.classList.toggle('clean2', lvl >= 2); },
+    world: () => ({ K: [KX, KZ], H: [H.x, H.z], I: [IS.x, IS.z], flyers: flyers.map((f) => { const v = new THREE.Vector3(); f.p.g.getWorldPosition(v); return [v.x, v.y, v.z, f.land.x, f.land.z]; }) }),
   };
 }
