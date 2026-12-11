@@ -59,7 +59,7 @@ export const LINES = {
   minionSnap: { arm: 'MY LIEGE! YOUR ARM!', leg: 'MY LIEGE! YOUR LEG!', head: 'MY LIEGE! YOUR... EVERYTHING!' },
   minionCover: ['Nothing to see here!', 'Look at this lovely cape!', 'Ta-daaa!', 'Behold! Curtains!'],
   heroLook: ['Hmm?', 'Wait...', 'Hold on.', 'What was that?'],
-  heroSees: { missing: ['Is he... missing an ARM?', 'Count his limbs...', 'Something is off.'], floor: ['Is that a bone on the floor?', "Whose femur is that?"], crack: ['Is he... cracking?', 'Did his elbow just creak?'], spare: ['Is that a CANDLESTICK?', 'Is his head a PUMPKIN?'] },
+  heroSees: { missing: ['Is he... missing an ARM?', 'Count his limbs...', 'Something is off.'], floor: ['Is that a bone on the floor?', "Whose femur is that?"], crack: ['Is he... cracking?', 'Did his elbow just creak?'], spare_arm: ['Is that a CANDLESTICK?', 'Why is his arm on FIRE?'], spare_head: ['Is his head a PUMPKIN?', 'Does his head smell of... soup?'], spare_leg: ['Is he standing on a CHAIR LEG?', 'Is that leg... furniture?'] },
   heroBlocked: ['A cape? Cowardly.', 'I can\'t see! Unfair!', 'Move, little goblin!', 'Nice cape, actually.'],
   heroHit: ['Ow.', 'Oof!', 'Lucky shot!', 'My hair!', 'That one counted.'],
   heroAttack: ['HYAH!', 'TAKE THIS!', 'For the kingdom!', 'HUP!'],

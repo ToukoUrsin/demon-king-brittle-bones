@@ -18,7 +18,7 @@ const add = (who, arr) => { for (const t of [].concat(arr)) list.push([who, t]);
 const bones = ['ARM', 'LEG', 'HEAD'];
 const K = LINES;
 add('king', [...K.kingAttack.roar, ...K.kingAttack.swing, ...K.kingAttack.stomp, ...K.kingSelf, ...K.kingPop, ...K.kingSnap.arm, ...K.kingSnap.leg, ...Object.values(K.kingSpare), ...K.kingCatch, K.kingCatchHead, ...FILM_LINES.king, ...K.kingWin, ...ROUNDS.map((r) => r.king), 'AGAIN?!', 'BEHOLD MY WRATH!', 'MINION... I AM OUT OF BONES.', '...MINION. WHAT DID YOU DO.']);
-add('hero', [...K.heroLook, ...K.heroSees.missing, ...K.heroSees.floor, ...K.heroSees.crack, ...K.heroSees.spare, ...K.heroBlocked, ...K.heroHit, ...K.heroAttack, ...K.heroStun, ...K.heroFlee, K.heroNoticed, ...ROUNDS.map((r) => r.intro), 'Did you think I was done?', 'My therapist says I should stop. NO.', ...K.mirror, 'Is the Dark Lord... a pile?']);
+add('hero', [...K.heroLook, ...K.heroSees.missing, ...K.heroSees.floor, ...K.heroSees.crack, ...K.heroSees.spare_arm, ...K.heroSees.spare_head, ...K.heroSees.spare_leg, ...K.heroBlocked, ...K.heroHit, ...K.heroAttack, ...K.heroStun, ...K.heroFlee, K.heroNoticed, ...ROUNDS.map((r) => r.intro), 'Did you think I was done?', 'My therapist says I should stop. NO.', ...K.mirror, 'Is the Dark Lord... a pile?']);
 for (const t of K.heroPower) for (const b of bones) add('hero', t.replace('{B}', b));
 add('minion', [...Object.values(K.minionSnap), ...K.minionCover]);
 for (const t of K.squirePoint) for (const b of bones) add('squire', t.replace('{B}', b));

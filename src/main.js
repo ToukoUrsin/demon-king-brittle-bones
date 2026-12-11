@@ -156,16 +156,20 @@ function floatText(text, wp, color = '#fff', size = 52) {
   // never stack on a word that is still on screen
   const now = S.rt; for (let i = floatsLive.length - 1; i >= 0; i--) if (now - floatsLive[i].t > 1.2) floatsLive.splice(i, 1);
   const hw = text.length * size * 0.33;
+  const minor = size < 40;
+  if (minor && floatsLive.some((f) => !f.minor && now - f.t < 0.8)) { return; }
+  if (!minor) for (let i = floatsLive.length - 1; i >= 0; i--) if (!floatsLive[i].minor || now - floatsLive[i].t > 0.3) { floatsLive[i].el.remove(); floatsLive.splice(i, 1); }
   for (let i = floatsLive.length - 1; i >= 0; i--) { const f = floatsLive[i]; if (Math.abs(f.x - x) < f.hw + hw && Math.abs(f.y - y) < (f.s + size) * 0.6) { f.el.remove(); floatsLive.splice(i, 1); } }
   for (const b of Object.values(bubbles)) { if (b.until <= S.rt || b.el.style.display === 'none') continue; const r = b.el.getBoundingClientRect(); if (r.width && Math.abs(r.left + r.width / 2 - x) < r.width / 2 + hw && y > r.top - size * 0.6 && y < r.bottom + size * 0.6) { if (size < 40) return; y = r.bottom + size * 0.65; } }
   x = clamp(x, hw + 8, W() - hw - 8); y = Math.max(size * 0.6 + (WH() < 500 ? 56 : 84), y);
-  floatsLive.push({ x, y, hw, s: size, t: now, el: d });
+  { const he = $('hint'); if (he.style.display === 'block') { const hr = he.getBoundingClientRect(); if (hr.width && Math.abs(x - (hr.left + hr.right) / 2) < hr.width / 2 + hw && y > hr.top - size * 0.6 && y < hr.bottom + size * 0.6) y = hr.top > WH() / 2 ? hr.top - size * 0.7 : hr.bottom + size * 0.7; } }
+  floatsLive.push({ x, y, hw, s: size, t: now, el: d, minor });
   d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.color = color; d.style.fontSize = size + 'px'; worldEl.appendChild(d);
   setTimeout(() => d.remove(), 1150);
 }
 const marks = {};
 function markEl(id, cls) { if (!marks[id]) { const d = document.createElement('div'); d.className = 'mark ' + (cls || ''); worldEl.appendChild(d); marks[id] = d; } return marks[id]; }
-function placeEl(el, wp, minY = 0) { const [x, y, z] = scr(wp); const hw = Math.max(40, (el.offsetWidth || 0) / 2 + 8); el.style.left = clamp(x, hw, W() - hw) + 'px'; el.style.top = Math.max(minY, y) + 'px'; el.style.display = z < 1 ? 'block' : 'none'; }
+function placeEl(el, wp, minY = 0, maxY = 1e9) { const [x, y, z] = scr(wp); const hw = Math.max(40, (el.offsetWidth || 0) / 2 + 8); el.style.left = clamp(x, hw, W() - hw) + 'px'; el.style.top = Math.max(minY, Math.min(maxY, y)) + 'px'; el.style.display = z < 1 ? 'block' : 'none'; }
 let hintKey = '', hintUntil = 0;
 function hint(html, dur = 4, key, urgent) {
   if (S.mode !== 'fight') return;
@@ -245,7 +249,7 @@ function snapPart(p, src) {
   p.state = 'flying'; clearGlue(p);
   // choose where it lands: reachable but never trivial
   const tut = S.round === 1 && !S.tut.caught && KS.forceSnap;
-  const T = (tut ? 2.0 : S.diff.fly * rand(0.9, 1.12)) / S.mods.fall;
+  const T = (tut ? 2.0 : S.diff.fly * rand(0.9, 1.12) * (S.round === 1 ? 1.25 : 1)) / S.mods.fall;
   const reach = 5.2 * S.mods.speed * T * (S.diff.key === 'hard' ? 1.05 : 0.85) * (S.learn.far ? 1.15 : 1);
   let tx, tz, tries = 0;
   do {
@@ -572,7 +576,7 @@ function exposure() {
   for (const p of parts) {
     if (p.state !== 'on') { v += kind(p) === 'head' ? 26 : 15; what = what || 'missing'; }
     else if (p.cracks >= 2) { v += 4; what = what || 'crack'; }
-    if (p.state === 'on' && p.spare) { v += 3; what = what || 'spare'; }
+    if (p.state === 'on' && p.spare) { v += 3; what = what || 'spare_' + kind(p); }
   }
   return { v, what };
 }
@@ -614,7 +618,7 @@ function updateHero(dt) {
     h.x = damp(h.x, KX + 2.4, 18, dt);
     if (h.t <= 0) {
       const tgt = h.target && h.target.state === 'on' ? h.target : weightedPart(attachedParts());
-      if (tgt) { if (h.power) { tgt.cracks = Math.max(tgt.cracks, S.mods.maxC - 0.3); floatText('SNAP!', partMid(tgt).add(new THREE.Vector3(0, 0.8, 0)), '#ff6a6a', 44); } crackPart(tgt, (h.power ? 1.7 : d.crack) * S.diff.heroCrack, 'hero'); }
+      if (tgt) { if (h.power) { tgt.cracks = Math.max(tgt.cracks, S.mods.maxC - 0.3); floatText('SNAP!', partMid(tgt).add(new THREE.Vector3(0, 0.8, 0)), '#ff6a6a', 44); } crackPart(tgt, (h.power ? 1.7 : d.crack) * S.diff.heroCrack * (S.round === 1 ? 0.8 : 1), 'hero'); }
       sfx.heroHit(); KS.flinch = 1; S.shake = Math.max(S.shake, h.power ? 0.4 : 0.15);
       h.power = null; h.ai = 'back'; h.t = 0.35;
     }
@@ -1000,7 +1004,7 @@ let titleSel = null, titleRound = 1;
 function showTitle() {
   setMood(1); S.mode = 'title'; $('hud').classList.add('hidden');
   if (!titleSel) titleSel = (bestFor('normal') || bestFor('hard')) ? 'normal' : 'easy';
-  const dcard = (k) => { const d = DIFFS[k]; const b = bestFor(k); return '<div class="diff ' + (k === titleSel ? 'sel' : '') + '" data-k="' + k + '"><div class="n">' + d.name + '</div><div class="t">' + d.blurb + '</div>' + (b ? '<div class="best">Best: round ' + b + (b >= 8 ? ' ★' : '') + '</div>' : '') + '</div>'; };
+  const dcard = (k) => { const d = DIFFS[k]; const b = bestFor(k); return '<div class="diff ' + (k === titleSel ? 'sel' : '') + '" data-k="' + k + '"><div class="n">' + d.name + '</div><div class="t">' + d.blurb + '</div>' + (b ? '<div class="best">Best: ' + b + (b === 1 ? ' round won' : ' rounds won') + (b >= 8 ? ' ★' : '') + '</div>' : '') + '</div>'; };
   ov.innerHTML = '<div class="card0"><h1>THE DEMON KING<br>HAS BRITTLE BONES</h1>' +
     '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Keep him in one piece, and never let the hero notice.</p>' +
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
@@ -1152,7 +1156,7 @@ function updateHud() {
     if (b.q && (S.rt - b.shown >= 1.5 || S.rt > b.until)) { const [qt, qd] = b.q; b.q = null; say(who, qt, qd); }
     if (S.rt > b.until || ov.innerHTML) { b.el.style.display = 'none'; continue; }
     b.el.style.display = '';
-    placeEl(b.el, speakerPos[who](), b.el.offsetHeight + Math.max(WH() < 500 ? 66 : 96, ($('hud').getBoundingClientRect().bottom || 0) + 8));
+    placeEl(b.el, speakerPos[who](), b.el.offsetHeight + Math.max(WH() < 500 ? 66 : 96, ($('hud').getBoundingClientRect().bottom || 0) + 8), (($('tray').getBoundingClientRect().top || WH()) - 8));
   }
   // keep speech bubbles from covering each other: push the later one up
   const vis = Object.values(bubbles).filter((b) => b.el.style.display !== 'none' && S.rt <= b.until).map((b) => ({ el: b.el, x: parseFloat(b.el.style.left), y: parseFloat(b.el.style.top), w: b.el.offsetWidth, h: b.el.offsetHeight }));
