@@ -1189,6 +1189,44 @@
     720
    ],
    "dpr": 1.5
+  },
+  {
+   "id": "S00",
+   "seed": 21,
+   "frames": 132,
+   "export": "png",
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.round(2); Object.assign(__dk.S.tut,{whisperHint:true,whispered:1,glueHint:true,glued:true,catchHint:true,caught:true,lookHint:true,firstSnap:true,forced:true,popped:true,lowGlue:true,shatter:true,spareHint:true,selfHint:true,beatHint:true}); 'ok'"
+    ],
+    [
+     "adv",
+     4,
+     24
+    ],
+    [
+     "eval",
+     "__dk.autoplay(0.9); 'ok'"
+    ],
+    [
+     "adv",
+     2,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 20,
+     "js": "__dk.crack('armR',0.3);__dk.snap('armR');'snap'"
+    }
+   ],
+   "vp": [
+    1280,
+    720
+   ],
+   "dpr": 1.5
   }
  ]
 }

@@ -331,7 +331,7 @@ function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeSc
 
 function addSus(v, why) {
   if (S.mode !== 'fight') return;
-  if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.85 : 1);
+  if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.6 : 1);
   if (v > 0 && why) { const w = (S.why = S.why || {}); const o = w[why]; w[why] = { v: (o && S.rt - o.t < 1.2 ? o.v : 0) + v, t: S.rt }; }
   S.sus = clamp(S.sus + v, 0, 100);
   // round 1: while you are still learning (first 40 s, nothing caught or popped yet) the hero cannot quite put it together
@@ -886,7 +886,7 @@ function setupRound(retry) {
   updateTray(true);
 }
 function startRun(diffKey, startAt = 1) {
-  S.diff = DIFFS[diffKey] || DIFFS.normal;
+  S.diff = DIFFS[diffKey] || DIFFS.normal; S.startAt = startAt;
   rng = mulberry32(+(params.get('seed') || ((Date.now() % 1e9) | 0)));
   resetRun();
   S.tutRun = S.firstRun;
@@ -945,6 +945,7 @@ function lose(reason) {
   later(2.2, showLose);
 }
 function saveBest() {
+  if ((S.startAt || 1) > 1) return;
   try { const k = 'dkbb_best_' + S.diff.key; const b = +(localStorage.getItem(k) || 0); const v = S.mode === 'won' ? S.round : S.round - 1; if (v > b) localStorage.setItem(k, v); } catch (e) {}
 }
 function bestFor(k) { try { return +(localStorage.getItem('dkbb_best_' + k) || 0); } catch (e) { return 0; } }
@@ -966,13 +967,14 @@ function showTitle() {
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
     (IS_TOUCH ? '<div class="how"><div>stick</div><div>run: catch bones at the red X, hide the King in the gold circle</div><div>cards</div><div>tap one to whisper his next attack</div><div>SPACE</div><div>by the King: glue on the beat, pop a bone back in</div><div>DASH</div><div>bonk the hero\'s friends</div></div>' : '<div class="how"><div>WASD / ARROWS</div><div>run: catch bones at the red X, hide the King in the gold circle</div><div>1 2 3</div><div>whisper his next attack</div><div>SPACE</div><div>by the King: glue on the beat, pop a bone back in</div><div>SHIFT</div><div>dash: bonk the hero\'s friends</div></div>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
-    (IS_TOUCH ? '<div class="go">TAP A DIFFICULTY TO START</div></div>' : '<div class="go">PRESS SPACE TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · R start round · M mute · P pause</p></div>');
+    (IS_TOUCH ? '<div class="go">TAP A DIFFICULTY TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · R start round · M mute · P pause</p></div>');
   ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { titleSel = el.dataset.k; audioInit(); startRun(titleSel, titleRound); }));
-  const go = ov.querySelector('.go'); if (go && IS_TOUCH) go.onclick = () => { audioInit(); startRun(titleSel || 'normal', titleRound); };
+  const go = ov.querySelector('.go'); if (go) go.onclick = () => { audioInit(); startRun(titleSel || 'normal', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
 }
 let offered = [];
 function showCards() {
+  document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   S.mode = 'cards'; musicStop(); ovShownAt = S.rt;
   const pool = CARDS.filter((c) => !c.max || (S.cardCount[c.id] || 0) < c.max);
   offered = [];
@@ -1006,11 +1008,12 @@ function chooseCard(i) {
 }
 function statsHtml() {
   const st = S.stats; const mins = Math.floor((S.t - st.t0) / 60), secs = Math.floor((S.t - st.t0) % 60);
-  return '<div class="stats"><div>Rounds won</div><div>' + (S.mode === 'lose' ? S.round - 1 : S.round) + '</div><div>Bones caught mid-air</div><div>' + st.catches + '</div><div>Perfect glue dabs</div><div>' + st.perfects + '</div><div>Bones popped back in</div><div>' + st.pops + '</div><div>Hero looks blocked</div><div>' + st.blocks + '</div><div>Sidekicks bonked</div><div>' + st.bonks + '</div><div>Bones shattered</div><div>' + st.shatters + '</div><div>Time</div><div>' + mins + ':' + String(secs).padStart(2, '0') + '</div></div>';
+  return '<div class="stats"><div>Rounds won</div><div>' + Math.max(0, (S.mode === 'lose' ? S.round - 1 : S.round) - ((S.startAt || 1) - 1)) + '</div><div>Bones caught mid-air</div><div>' + st.catches + '</div><div>Perfect glue dabs</div><div>' + st.perfects + '</div><div>Bones popped back in</div><div>' + st.pops + '</div><div>Hero looks blocked</div><div>' + st.blocks + '</div><div>Sidekicks bonked</div><div>' + st.bonks + '</div><div>Bones shattered</div><div>' + st.shatters + '</div><div>Time</div><div>' + mins + ':' + String(secs).padStart(2, '0') + '</div></div>';
 }
 let ovShownAt = 0;
 const ovReady = () => S.rt - ovShownAt > 1.2;
 function showLose() {
+  document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   musicStop(); ovShownAt = S.rt;
   const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'The King ran out of spare bones.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p>' + statsHtml() +
@@ -1018,6 +1021,7 @@ function showLose() {
   $('bRetry').onclick = () => { if (ovReady()) retryRound(); }; $('bNew').onclick = () => { if (ovReady()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovReady()) showTitle(); };
 }
 function showVictory() {
+  document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   S.mode = 'victory'; musicStop(); sfx.win(); ovShownAt = S.rt;
   ov.innerHTML = '<div class="card0"><h1>LONG LIVE THE KING!</h1><p>Sir Brannoc hangs up his sword and opens a bakery.<br>The Demon King never found out how close it was. <i>You</i> know.</p>' + statsHtml() +
     '<p class="sub">Difficulty: ' + S.diff.name + '</p><div><span class="btn" id="bEndless">SPACE · KEEP GOING (ENDLESS)</span><span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
@@ -1104,6 +1108,7 @@ function updateHud() {
   // keep speech bubbles from covering each other: push the later one up
   const vis = Object.values(bubbles).filter((b) => b.el.style.display !== 'none' && S.rt <= b.until).map((b) => ({ el: b.el, x: parseFloat(b.el.style.left), y: parseFloat(b.el.style.top), w: b.el.offsetWidth, h: b.el.offsetHeight }));
   vis.sort((a, b) => b.y - a.y);
+  { const rs = Object.values(bubbles).filter((b) => b.el.style.display !== 'none' && S.rt <= b.until).map((b) => b.el.getBoundingClientRect()); for (const f of worldEl.querySelectorAll('.float')) { const r = f.getBoundingClientRect(); const hit = rs.some((q) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top); f.style.visibility = hit ? 'hidden' : ''; } }
   for (let i = 1; i < vis.length; i++) for (let j = 0; j < i; j++) {
     const a = vis[j], c = vis[i];
     if (Math.abs(a.x - c.x) < (a.w + c.w) / 2 + 6 && Math.abs(a.y - c.y) < (a.h + c.h) / 2 + 4 && c.y - c.h > 4) {
@@ -1327,7 +1332,7 @@ function frame(rdt) {
   S.rt += rdt;
   if (S.slowLeft > 0) { S.slowLeft -= rdt; if (S.slowLeft <= 0) S.timeScale = 1; }
   const dt = rdt * S.timeScale;
-  const sideways = innerHeight > innerWidth && innerWidth < 700; // the rotate card covers the game
+  const sideways = IS_TOUCH && innerHeight > innerWidth && innerWidth < 700; // the rotate card covers the game
   if (!paused && !sideways) {
     acc += dt; let n = 0;
     while (acc >= STEP && n < 24) { simStep(STEP); acc -= STEP; n++; }

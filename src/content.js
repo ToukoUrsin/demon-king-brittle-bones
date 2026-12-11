@@ -6,7 +6,7 @@ export const DIFFS = {
 
 // Each round the hero comes back with a new title and a new trick.
 export const ROUNDS = [
-  { title: 'the Brave', hp: 150, atk: 3.4, crack: 0.45, look: [8, 11], intro: 'Your reign ends today, old man!', king: 'STAND BACK, MINION. I NEED NO HELP.' },
+  { title: 'the Brave', hp: 130, atk: 3.4, crack: 0.45, look: [8, 11], intro: 'Your reign ends today, old man!', king: 'STAND BACK, MINION. I NEED NO HELP.' },
   { title: 'the Braver', hp: 140, atk: 3.0, crack: 0.5, look: [7, 10], intro: "I'm BACK. I've been doing push-ups.", king: 'YOU AGAIN. HOW ADORABLE.' },
   { title: 'and His Squire', hp: 165, atk: 2.8, crack: 0.55, look: [7, 10], squire: true, intro: 'I brought a friend. He notices things.', king: 'BRING AN ARMY. I CRUSHED ARMIES.' },
   { title: 'Who Read A Book About You', hp: 195, atk: 2.6, crack: 0.6, look: [6.5, 9], power: true, intro: "Chapter Four: 'The Dark Lord's Weak Points.'", king: 'LIES. I HAVE NO WEAK POINTS.' },
