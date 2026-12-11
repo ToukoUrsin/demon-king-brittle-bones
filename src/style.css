@@ -63,7 +63,7 @@ body.selfc #hint{transform:translate(-50%,-30px)}
 .wcard .pips i.on{background:#2a1240}
 .wcard .pips i.red{background:#ff2a2a}
 .wcard.risky{border-color:#ff2a2a;box-shadow:0 5px 0 #600}
-.wcard.off{opacity:.35;pointer-events:none}
+.wcard.off{opacity:.62;filter:grayscale(.85);pointer-events:none}
 .wcard.chosen{transform:translateY(-10px) scale(1.06);border-color:#7dff6a;box-shadow:0 5px 0 #1a6a10}
 #tray.waiting .wcard{animation:nudge 1s infinite}
 @keyframes nudge{50%{box-shadow:0 5px 0 #0008,0 0 16px #ffd23a}}

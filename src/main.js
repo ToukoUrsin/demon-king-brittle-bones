@@ -440,7 +440,7 @@ function resolveAttack() {
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
   // round 1 teaches the pop: a missing bone must go back in first (for at most 12 s, then he falls anyway)
-  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 8 && parts.some((p) => p.state !== 'on')) {
+  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 8 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length)) {
     if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
     H.hp = 1; if (!S.r1HoldMsg) { S.r1HoldMsg = 1; $('heroName').textContent = 'ROUND 1 · HE CANNOT FALL WHILE THE KING IS MISSING A BONE'; }
     if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
@@ -538,6 +538,8 @@ function heroScale() { return Math.min(1.5, 1 + 0.06 * (S.round - 1)); }
 function stunHero(sec) {
   if (H.ai === 'enter' || H.ai === 'flee' || H.ai === 'noticed') return;
   const wasLook = H.ai === 'look' || H.ai === 'look-tell', wasPower = H.ai === 'windup' && H.power;
+  // stuns close together get shorter, so spamming ROAR cannot lock him
+  if (S.t - (H.lastStunAt ?? -99) < 6) sec *= 0.5; H.lastStunAt = S.t;
   H.ai = 'stun'; H.t = sec; H.stunT = sec; H.power = null;
   say('hero', pick(LINES.heroStun), 1.6);
   if (wasLook) floatText('LOOK CANCELLED', new THREE.Vector3(H.x, 4, H.z), '#ffd23a', 30);
@@ -705,7 +707,7 @@ function actionPress() {
   if (nearKing() && S.ringTarget) {
     if (IS.jamT > 0) { sfx.splat(); return; }
     if (S.glue < 8) { if (S.rt - (S.glueHintAt || -99) > 6) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 2.5, 'glue', true); } sfx.splat(); return; }
-    S.glue = Math.max(0, S.glue - 13);
+    S.glue = Math.max(0, S.glue - 11);
     const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
     const p = S.ringTarget; const wp = partMid(p);
     let q;
@@ -892,7 +894,7 @@ function setupRound(retry) {
   timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round);
   const d = H.def = roundDef(S.round);
   H.hpMax = H.hp = Math.round(d.hp * S.diff.hp);
-  H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lookN = 0; H.n = 0; H.flash = 0; H.burn = 0;
+  H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lastStunAt = -99; H.lookN = 0; H.n = 0; H.flash = 0; H.burn = 0;
   HE.rig.rotation.set(0, 0, 0);
   chooseCover();
   KS.ai = 'wait'; KS.attack = null; KS.n = 0; KS.forceSnap = false; KS.queued = null;
@@ -902,7 +904,7 @@ function setupRound(retry) {
   // between rounds the Royal Infirmary puts him back together
   for (const p of parts) { if (p.state !== 'on') { attachPart(p, true); p.cracks = 0; } else p.cracks = Math.max(0, p.cracks - 1); }
   S.carry = []; IS.x = KX - 1.8; IS.z = 1.9; IS.vx = IS.vz = 0;
-  if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.4);
+  if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.5);
   S.sus = Math.min(12, Math.max(0, S.sus * 0.15));
   const noSpare = S.spares < 1 && S.round > 1; if (noSpare) S.spares = 1;
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
@@ -1132,7 +1134,7 @@ function updateHud() {
   { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
   $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
   $('gluePanel').classList.toggle('empty', S.glue < 10);
-  if (S.mode === 'fight' && S.glue < 13 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 8) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
+  if (S.mode === 'fight' && S.glue < 11 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 8) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
   let sp = ''; for (let i = 0; i < Math.min(S.spares, 9); i++) sp += '<i class="bn"></i>'; if (S.spares > 9) sp += ' +' + (S.spares - 9);
   if (!S.spares) sp = '<b>NONE</b>';
   $('spares').innerHTML = sp;

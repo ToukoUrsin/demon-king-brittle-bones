@@ -59,12 +59,13 @@ async function loadVo(f) {
 }
 // level meter on the voice bus (checking hooks only): proves a line reached the speakers' mix
 let voAn = null, voMiss = ''; const voStarts = [];
-export function voRecord(sec = 3) {
-  if (!AC || !voBus || !window.MediaRecorder) return Promise.resolve(null);
-  const dest = AC.createMediaStreamDestination(); voBus.connect(dest);
+export function voRecord(sec = 3, bus = 'voice') {
+  const src = bus === 'music' ? musBus : bus === 'all' ? master : voBus;
+  if (!AC || !src || !window.MediaRecorder) return Promise.resolve(null);
+  const dest = AC.createMediaStreamDestination(); src.connect(dest);
   const rec = new MediaRecorder(dest.stream); const chunks = [];
   rec.ondataavailable = (e) => chunks.push(e.data);
-  return new Promise((res) => { rec.onstop = () => { try { voBus.disconnect(dest); } catch (e) {} const b = new Blob(chunks, { type: rec.mimeType }); const fr = new FileReader(); fr.onload = () => res({ mime: rec.mimeType, bytes: b.size, dataUrl: fr.result }); fr.readAsDataURL(b); }; rec.start(); setTimeout(() => rec.stop(), sec * 1000); });
+  return new Promise((res) => { rec.onstop = () => { try { src.disconnect(dest); } catch (e) {} const b = new Blob(chunks, { type: rec.mimeType }); const fr = new FileReader(); fr.onload = () => res({ mime: rec.mimeType, bytes: b.size, dataUrl: fr.result }); fr.readAsDataURL(b); }; rec.start(); setTimeout(() => rec.stop(), sec * 1000); });
 }
 export function voMeter() {
   if (!AC || !voBus) return { state: AC ? AC.state : 'none', ready: false, muted };
