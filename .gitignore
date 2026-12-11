@@ -6,3 +6,4 @@ capture/out/
 release/
 capture/film/
 capture/previz/
+capture/*.wav

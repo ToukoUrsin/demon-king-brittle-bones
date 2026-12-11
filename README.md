@@ -12,6 +12,7 @@ The Demon King is 900 years old and insists on fighting the hero himself. You ar
 - Mouse: hold the left button to run to the cursor, right-click = SPACE
 - Phone (sideways): stick to run, SPACE and DASH buttons, tap a card to whisper
 - M mute, P pause
+- Title screen: R (or click) picks a start round (1, 3, 5 or 7). After a loss: R retries the round with your gifts, N starts a new run
 
 ## Build
 ```
