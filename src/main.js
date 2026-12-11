@@ -219,7 +219,8 @@ function crackPart(p, amt, src) {
   const before = Math.floor(p.cracks);
   p.cracks += amt; p.flash = 1;
   if (Math.floor(p.cracks) > before) sfx.crack();
-  if (p.cracks >= S.mods.maxC) snapPart(p, src);
+  // at most two bones in the air at once: a third one holds at its last crack until one lands
+  if (p.cracks >= S.mods.maxC) { if (flyers.length >= 2) p.cracks = S.mods.maxC - 0.01; else snapPart(p, src); }
 }
 
 function underUi(x, z) {
@@ -431,7 +432,7 @@ function resolveAttack() {
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
   if (H.hp <= 0 && S.round === 1 && !S.endless && parts.some((p) => p.state !== 'on')) {
     H.hp = 1;
-    if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint('He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
+    if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
   }
   if (H.hp <= 0) winRound();
 }
@@ -697,8 +698,8 @@ function actionPress() {
     const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
     const p = S.ringTarget; const wp = partMid(p);
     let q;
-    if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp, '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
-    else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp, '#c8ffb8', 36); addGlueBlob(p); }
+    if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
+    else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#c8ffb8', 36); addGlueBlob(p); }
     else { q = 0; S.stats.splats++; S.glue += 6; addSus(1.5, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 3) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
     S.ringPhase = 0; S.beamT = 0.18;
@@ -876,7 +877,7 @@ function retryRound() {
 function setupRound(retry) {
   if (!retry) snapRound();
   clearTalk();
-  timers.length = 0; S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round);
+  timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round);
   const d = H.def = roundDef(S.round);
   H.hpMax = H.hp = Math.round(d.hp * S.diff.hp);
   H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lookN = 0; H.n = 0; H.flash = 0; H.burn = 0;
@@ -894,7 +895,7 @@ function setupRound(retry) {
   const noSpare = S.spares < 1 && S.round > 1; if (noSpare) S.spares = 1;
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
   $('heroName').textContent = 'ROUND ' + S.round + ' · SIR BRANNOC ' + d.title.toUpperCase();
-  later(2.1, () => say('hero', d.intro, 3.2));
+  later(2.1, () => say('hero', (S.startAt > 1 && /^Five times/.test(d.intro)) ? "I'm BACK. I've been doing push-ups." : d.intro, 3.2));
   later(3.5, () => say('king', d.king, 3));
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
   if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
@@ -1101,6 +1102,8 @@ function updateHud() {
   if (S.mode === 'fight') { const early = S.round === 1 && S.rt - (S.roundAt || 0) < 10; chest.sign.visible = early || parts.some((p) => p.state === 'shattered'); cauldron.sign.visible = early || S.glue < 40; } else { chest.sign.visible = cauldron.sign.visible = S.mode === 'title'; }
   // the hint never hides what you need to see: it fades when the gold circle, a landing X or the imp is under it
   const hEl = $('hint');
+  // a hint that is no longer true goes away
+  if (hEl.style.display === 'block' && S.mode === 'fight' && ((hintKey === 'glue' && S.glue >= 40) || (hintKey === 'chest' && (flyers.length || !parts.some((p) => p.state === 'shattered'))) || (hintKey === 'pop' && !S.carry.length && !parts.some((p) => p.state !== 'on')))) clearHint();
   if (hEl.style.display === 'block') {
     if (!hEl.classList.contains('top')) hintRect = hEl.getBoundingClientRect();
     const r = hintRect || hEl.getBoundingClientRect(); const pts = [];
@@ -1122,7 +1125,7 @@ function updateHud() {
   updateTray();
   // speech bubbles: at most 2 at once; the King and the hero come first, then the newest line
   const live = Object.keys(bubbles).filter((w) => S.rt <= bubbles[w].until).sort((a, b) => ((b === 'king' || b === 'hero') - (a === 'king' || a === 'hero')) || bubbles[b].shown - bubbles[a].shown);
-  const muted = new Set(live.slice(2));
+  const muted = new Set(live.slice($('hint').style.display === 'block' ? 1 : 2));
   for (const who in bubbles) {
     const b = bubbles[who];
     if (muted.has(who)) { b.el.style.display = 'none'; continue; }
