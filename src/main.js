@@ -115,6 +115,7 @@ function makeMarker() {
 // ---------- DOM helpers ----------
 const worldEl = $('world');
 const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
 function scr(v) { _v.copy(v).project(camera); return [(_v.x * 0.5 + 0.5) * W(), (-_v.y * 0.5 + 0.5) * WH(), _v.z]; }
 const bubbles = {};
 const speakerPos = {
@@ -331,6 +332,7 @@ function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeSc
 function addSus(v, why) {
   if (S.mode !== 'fight') return;
   if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.85 : 1);
+  if (v > 0 && why) { const w = (S.why = S.why || {}); const o = w[why]; w[why] = { v: (o && S.rt - o.t < 1.2 ? o.v : 0) + v, t: S.rt }; }
   S.sus = clamp(S.sus + v, 0, 100);
   // round 1: while you are still learning (first 40 s, nothing caught or popped yet) the hero cannot quite put it together
   if (S.round === 1 && S.t - (S.roundStartT || 0) < 40 && !(S.stats.catches - (S.stats0?.catches || 0)) && !(S.stats.pops - (S.stats0?.pops || 0))) S.sus = Math.min(S.sus, 80);
@@ -349,8 +351,12 @@ function attackAvailable(a) {
   if (a.key === 'stomp') return PART.legR.state === 'on' && PART.legL.state === 'on';
 }
 function whisper(i) {
-  if (S.mode !== 'fight' || KS.ai !== 'choose') return;
+  if (S.mode !== 'fight') return;
+  // pressed while he is busy: remember it and use it the moment he can listen
+  if (KS.ai !== 'choose') { if (ATTACKS[i] && attackAvailable(ATTACKS[i]) && KS.queued !== i) { KS.queued = i; sfx.whisper(); updateTray(true); } return; }
+  KS.queued = null;
   const a = ATTACKS[i]; if (!attackAvailable(a)) return;
+  S.stats['w_' + a.key] = (S.stats['w_' + a.key] || 0) + 1;
   KS.attack = a; KS.ai = 'windup'; KS.t = 0.55; KS.n++; KS.self = false;
   sfx.whisper(); KS.whisperFx = 1;
   S.tut.whispered = (S.tut.whispered || 0) + 1;
@@ -377,6 +383,7 @@ function spareOf(a) { return a.key === 'roar' ? (PART.head.spare ? 'head' : null
 function resolveAttack() {
   const a = KS.attack; let dmg = a.dmg * S.mods.kingDmg;
   const sp = spareOf(a); if (sp) dmg *= SPARE_FX[sp].dmg;
+  if (S.learn.guard === a.key) { dmg *= 0.5; later(0.25, () => floatText('SHIELDED!', new THREE.Vector3(H.x, 3.9, H.z), '#9fd0ff', 36)); }
   if (KS.self) { dmg *= 0.5; floatText('SLOPPY!', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#ffb36a', 30); }
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
@@ -426,6 +433,7 @@ function updateKing(dt) {
     if (k.t <= 0) { resolveAttack(); k.ai = 'recover'; k.t = 0.55; }
   } else if (k.ai === 'recover') {
     if (k.t <= 0) { k.ai = 'choose'; k.chooseT = 0; k.attack = null;
+      if (k.queued != null) { const q = k.queued; k.queued = null; whisper(q); return; }
       if (S.round === 1 && !S.tut.whisperHint) { S.tut.whisperHint = true; hint('<b>Whisper</b> the King his next attack: press <b>1</b>, <b>2</b> or <b>3</b> (or click a card)', 60, 'whisper'); } }
   }
 }
@@ -670,7 +678,7 @@ function actionPress() {
     const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
     const p = S.ringTarget; const wp = partMid(p);
     let q;
-    if (d < 0.07) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp, '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
+    if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp, '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
     else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp, '#c8ffb8', 36); addGlueBlob(p); }
     else { q = 0; S.stats.splats++; S.glue += 6; addSus(1.5, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); if (S.offs.length >= 3) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', wp, '#ff9a3a', 40); } else floatText('OFF BEAT', wp, '#88aa66', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
@@ -716,7 +724,10 @@ function updateImp(dt) {
   IS.vx = damp(IS.vx, tvx, 14, dt); IS.vz = damp(IS.vz, tvz, 14, dt);
   let mx = IS.vx, mz = IS.vz;
   if (IS.dash > 0) { const dl = Math.hypot(IS.vx, IS.vz) || 1; const dx = len > 0.1 ? ix : Math.cos(IS.face), dz = len > 0.1 ? iz : -Math.sin(IS.face); const n = Math.hypot(dx, dz) || 1; mx = (dx / n) * 15; mz = (dz / n) * 15; }
+  const ox = IS.x, oz = IS.z;
   IS.x = clamp(IS.x + mx * dt, BOUNDS.x0, BOUNDS.x1); IS.z = clamp(IS.z + mz * dt, BOUNDS.z0, BOUNDS.z1);
+  // never walk off the screen (narrow windows and phones see less of the room)
+  if (!dirCam) { const [sx, sy] = scr(_v2.set(IS.x, 0.4, IS.z)); if (sx < 28 || sx > W() - 28 || sy > WH() - 14) { const [ux, uy] = scr(_v2.set(ox, 0.4, IS.z)); if (!(ux < 28 || ux > W() - 28 || uy > WH() - 14)) IS.x = ox; else { const [vx2, vy2] = scr(_v2.set(IS.x, 0.4, oz)); if (!(vx2 < 28 || vx2 > W() - 28 || vy2 > WH() - 14)) IS.z = oz; else { IS.x = ox; IS.z = oz; } } } }
   // don't walk through the King, the hero, the cauldron or the chest
   for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CAUL.x, CAUL.z, 0.95], [CHEST.x, CHEST.z, 0.95]]) {
     const dx = IS.x - cx, dz = IS.z - cz, d = Math.hypot(dx, dz);
@@ -852,7 +863,7 @@ function setupRound(retry) {
   H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lookN = 0; H.n = 0; H.flash = 0; H.burn = 0;
   HE.rig.rotation.set(0, 0, 0);
   chooseCover();
-  KS.ai = 'wait'; KS.attack = null; KS.n = 0; KS.forceSnap = false;
+  KS.ai = 'wait'; KS.attack = null; KS.n = 0; KS.forceSnap = false; KS.queued = null;
   SQS.on = !!d.squire; SQS.stunT = 0; SQS.ai = 'idle'; SQS.t = rand(6, 8);
   BDS.on = !!d.bard; BDS.stunT = 0; BDS.verseT = 0; BDS.t = rand(6, 8);
   for (const f of flyers) { f.marker.visible = false; if (f.p.state === 'flying') { f.p.state = 'shattered'; f.p.g.visible = false; } } flyers.length = 0;
@@ -869,7 +880,8 @@ function setupRound(retry) {
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
   if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
   if (S.round > 1) clearHint();
-  if (noSpare) later(5.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>. Catch everything!', 4, 'spare1'));
+  if (!retry && S.lastLearn) { const lk = S.lastLearn; S.lastLearn = null; later(6.5, () => hint('<b>He learned:</b> ' + LEARN_SHORT[lk](), 4.5, 'learned')); }
+  if (noSpare) later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>. Catch everything!', 4, 'spare1'));
   banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title);
   updateTray(true);
 }
@@ -892,9 +904,13 @@ function startRun(diffKey, startAt = 1) {
   setupRound();
 }
 // after each round the hero learns one counter to what you did most
+const LEARN_SHORT = { guard: () => 'his shield blocks half of ' + (ATTACKS.find((a) => a.key === S.learn.guard) || { name: 'it' }).name + '. Mix your whispers!', soon: () => 'he looks again sooner.', peek: () => 'he peeks twice after a blocked look.', far: () => 'he hits harder and bones fly farther.', offbeat: () => 'he hums off-beat: the glue beat is faster.', duck: () => 'his squire ducks faster.' };
+const WHY_TXT = { look: 'he SEES cracks or a missing bone!', passive: 'cracks showing', snap: 'a bone snapped!', shatter: 'a bone shattered!', splat: 'off-beat glue' };
 function heroLearns() {
   const s = S.stats, z = S.stats0 || {}; const d = (k) => (s[k] || 0) - (z[k] || 0);
+  const top = ATTACKS.map((a) => [a, d('w_' + a.key)]).sort((x, y) => y[1] - x[1])[0];
   const opts = [
+    ['guard', top[1], 5, (n) => 'you whispered ' + top[0].name + ' ' + n + ' times, so now his shield blocks half of it. Mix it up!', top[0].key],
     ['soon', d('pops'), 2, (n) => 'you popped ' + n + (n === 1 ? ' bone' : ' bones') + ' back in, so now he looks again sooner.'],
     ['peek', d('blocks'), 1, (n) => 'your cape blocked his look ' + (n === 1 ? 'once' : n + ' times') + ', so now he peeks twice.'],
     ['far', d('catches'), 1, (n) => 'you caught ' + (n === 1 ? 'a bone' : n + ' bones') + ', so now he hits harder and bones fly farther.'],
@@ -902,7 +918,7 @@ function heroLearns() {
     ['duck', d('bonks'), 1, (n) => 'you bonked his friends ' + n + ' times, so now his squire ducks faster.'],
   ].filter((o) => !S.learn[o[0]] && o[1] >= o[2]).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
   if (!opts.length) return pick(['nothing he can use. He wrote it all down anyway.', 'nothing new. He blames his helmet.', 'nothing. He is very annoyed about it.']);
-  S.learn[opts[0][0]] = true; return opts[0][3](opts[0][1]);
+  S.learn[opts[0][0]] = opts[0][4] || true; S.lastLearn = opts[0][0]; return opts[0][3](opts[0][1]);
 }
 function winRound() {
   if (S.mode !== 'fight') return;
@@ -1027,7 +1043,7 @@ function updateTray(force) {
     const av = attackAvailable(a);
     const bones = a.key === 'roar' ? [PART.head] : a.key === 'swing' ? [PART.armR.state === 'on' ? PART.armR : PART.armL] : [PART.legR, PART.legL];
     const c = Math.max(...bones.map((p) => (p.state === 'on' ? p.cracks : 99)));
-    return (av ? 1 : 0) + ':' + Math.floor(Math.min(c, 9)) + ':' + (KS.attack === a ? 1 : 0);
+    return (av ? 1 : 0) + ':' + Math.floor(Math.min(c, 9)) + ':' + (KS.attack === a ? 1 : 0) + (KS.queued != null && ATTACKS[KS.queued] === a ? 'q' : '') + (S.learn.guard === a.key ? 'g' : '');
   }).join('|') + '|' + parts.map((p) => (p.spare ? 1 : 0)).join('') + KS.ai + (KS.ai === 'choose' && KS.chooseT > 1.2 ? 'w' : '') + S.mods.maxC : 'hide';
   // the countdown line changes every second without rebuilding the cards under your thumb
   const si0 = show && KS.ai === 'choose' && KS.chooseT > 1.2 ? selfIn() : 0;
@@ -1048,7 +1064,7 @@ function updateTray(force) {
     let pips = ''; for (let j = 0; j < maxC; j++) pips += '<i class="' + (j < fill ? (fill >= maxC - 1 ? 'red' : 'on') : '') + '"></i>';
     const risky = av && fill >= maxC - 1;
     const sx = av ? spareOf(a) : null;
-    return '<div class="wcard ' + (av ? '' : 'off ') + (risky ? 'risky ' : '') + (sx ? 'spare ' : '') + (KS.attack === a ? 'chosen' : '') + '" data-i="' + i + '"><div class="k">' + a.label + '</div><div class="n">' + (sx ? SPARE_FX[sx].name : a.name) + '</div><div class="d">' + (av ? (sx ? Math.round(a.dmg * SPARE_FX[sx].dmg) + ' dmg · ' + SPARE_FX[sx].desc : a.dmg + ' dmg · ' + a.desc) : 'NO ' + a.bone + '!') + '</div><div class="pips">' + a.bone + ' ' + pips + '</div></div>';
+    return '<div class="wcard ' + (av ? '' : 'off ') + (risky ? 'risky ' : '') + (sx ? 'spare ' : '') + (KS.attack === a || (KS.queued != null && ATTACKS[KS.queued] === a) ? 'chosen' : '') + '" data-i="' + i + '"><div class="k">' + a.label + '</div><div class="n">' + (sx ? SPARE_FX[sx].name : a.name) + '</div><div class="d">' + (av ? (S.learn.guard === a.key ? Math.round(a.dmg * (sx ? SPARE_FX[sx].dmg : 1) * 0.5) + ' dmg · he shields it!' : sx ? Math.round(a.dmg * SPARE_FX[sx].dmg) + ' dmg · ' + SPARE_FX[sx].desc : a.dmg + ' dmg · ' + a.desc) : 'NO ' + a.bone + '!') + '</div><div class="pips">' + a.bone + ' ' + pips + '</div></div>';
   }).join('');
   document.body.classList.toggle('selfc', si > 0 && si <= 3);
   tray.querySelectorAll('.wcard').forEach((el) => (el.onpointerdown = (e) => { e.preventDefault(); audioInit(); whisper(+el.dataset.i); }));
@@ -1067,6 +1083,7 @@ function updateHud() {
   $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
   $('sus').style.width = S.sus + '%';
   $('susPanel').classList.toggle('hot', S.sus > 70);
+  { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
   $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
   $('gluePanel').classList.toggle('empty', S.glue < 10);
   let sp = ''; for (let i = 0; i < Math.min(S.spares, 9); i++) sp += '<i class="bn"></i>'; if (S.spares > 9) sp += ' +' + (S.spares - 9);

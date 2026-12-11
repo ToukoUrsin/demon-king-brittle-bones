@@ -45,6 +45,8 @@ canvas{display:block}
 #ring .lab{position:absolute;left:-40px;top:34px;width:80px;text-align:center;font-weight:900;font-size:13px;color:#fff;text-shadow:0 2px 0 #000}
 #hint{position:absolute;left:50%;bottom:122px;transform:translateX(-50%);background:rgba(20,8,40,.88);border:3px solid #120624;border-radius:12px;padding:8px 16px;font-weight:900;font-size:19px;text-shadow:0 2px 0 #000;white-space:normal;width:max-content;max-width:min(860px,calc(100vw - 40px));text-align:center;display:none}
 #hint b{color:#ffd23a}
+#susWhy{position:absolute;left:0;right:0;top:100%;margin-top:3px;text-align:center;font-weight:900;font-size:14px;color:#ff8a6a;text-shadow:0 2px 0 #000;pointer-events:none;white-space:nowrap}
+#susPanel{position:relative}
 body.selfc #hint{transform:translate(-50%,-30px)}
 #hint.urgent{border-color:#ffd23a;animation:hot .35s infinite alternate}
 #tray{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
@@ -144,7 +146,7 @@ body.clean2 .bubble,body.clean2 .float,body.clean2 .mark,body.clean2 .banner,bod
 #top .panel{padding:3px 8px}.lbl{font-size:10px}
 .wcard{width:88px;padding:3px 5px}.wcard .n{font-size:14px}.wcard .d{display:none}.wcard .pips{font-size:9px}
 .starts{margin-top:4px;font-size:11px;gap:5px}.st{padding:1px 6px}
-#hint{bottom:72px;font-size:13px;white-space:normal;width:max-content;max-width:70vw;text-align:center;padding:5px 10px}
+#hint{bottom:96px;font-size:13px;white-space:normal;width:max-content;max-width:70vw;text-align:center;padding:5px 10px}
 .bubble{font-size:12px;max-width:170px;padding:4px 8px}.bubble.king{font-size:13px}
 .banner{top:20%}.banner .b1{font-size:40px;-webkit-text-stroke:4px #3a0a10}.banner .b2{font-size:16px}
 .float{font-size:34px!important}
