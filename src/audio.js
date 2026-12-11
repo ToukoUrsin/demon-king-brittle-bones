@@ -1,3 +1,4 @@
+import { ROUNDS } from './content.js';
 // All sound is made in code with WebAudio: no samples.
 let AC = null, master = null, sfxBus = null, musBus = null, muted = false, musicOn = true;
 let LOG = null, logDepth = 0;
@@ -41,10 +42,10 @@ export async function voiceInit() {
   next(); next(); next();
 }
 // fetch the voice files as bytes at page load (no audio needed yet), decode once audio starts
-const voRaw = {}; let voIdxP = null;
+const voRaw = {}; let voIdxP = null, voIdx0 = null;
 function voPrefetch() {
   if (voIdxP) return voIdxP;
-  voIdxP = fetch('./vo/index.json').then((r) => r.json()).then((ix) => { const files = [...new Set(Object.values(ix))]; let i = 0; const next = async () => { while (i < files.length) { const f = files[i++]; try { voRaw[f] = await (await fetch('./vo/' + f)).arrayBuffer(); } catch (e) {} } }; for (let k = 0; k < 4; k++) next(); return ix; }).catch(() => ({}));
+  voIdxP = fetch('./vo/index.json').then((r) => r.json()).then((ix) => { voIdx0 = ix; const first = new Set(ROUNDS.flatMap((d) => ['hero|' + d.intro, 'king|' + d.king]).map((k) => ix[k]).filter(Boolean)); const files = [...first, ...new Set(Object.values(ix))].filter((f, i, a) => a.indexOf(f) === i); let i = 0; const next = async () => { while (i < files.length) { const f = files[i++]; try { voRaw[f] = await (await fetch('./vo/' + f)).arrayBuffer(); } catch (e) {} } }; for (let k = 0; k < 4; k++) next(); return ix; }).catch(() => ({}));
   return voIdxP;
 }
 if (typeof window !== 'undefined') setTimeout(voPrefetch, 300);
@@ -66,10 +67,11 @@ export function voMeter() {
 }
 export function voice(who, text) {
   if (LOG) LOG('voice', who, [text]);
+  if (!voIndex && voIdx0 && voBus) voIndex = voIdx0;
   if (!AC || muted || !voIndex) { voMiss = !AC ? 'no audio' : muted ? 'muted' : 'index not loaded'; return 0; }
   const f = voIndex[who + '|' + text]; if (!f) { voMiss = 'no clip for ' + who + '|' + text; return 0; }
   const b = voBuf[f];
-  if (!b) { voMiss = 'clip not decoded yet'; if (b !== false) { const t0 = AC.currentTime; loadVo(f).then((bb) => { if (bb && AC.currentTime - t0 < 1.2 && !voPlaying[who]) playVo(who, text, f, bb); }); } return 0; }
+  if (!b) { voMiss = 'clip not decoded yet'; if (b !== false) { const t0 = AC.currentTime; loadVo(f).then((bb) => { if (bb && AC.currentTime - t0 < 2.5 && !voPlaying[who]) playVo(who, text, f, bb); }); } return 0; }
   return playVo(who, text, f, b);
 }
 function playVo(who, text, f, b) {
