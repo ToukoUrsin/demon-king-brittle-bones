@@ -973,6 +973,15 @@ function updateHud() {
     b.el.style.display = '';
     placeEl(b.el, speakerPos[who](), b.el.offsetHeight + 96);
   }
+  // keep speech bubbles from covering each other: push the later one up
+  const vis = Object.values(bubbles).filter((b) => b.el.style.display !== 'none' && S.rt <= b.until).map((b) => ({ el: b.el, x: parseFloat(b.el.style.left), y: parseFloat(b.el.style.top), w: b.el.offsetWidth, h: b.el.offsetHeight }));
+  vis.sort((a, b) => b.y - a.y);
+  for (let i = 1; i < vis.length; i++) for (let j = 0; j < i; j++) {
+    const a = vis[j], c = vis[i];
+    if (Math.abs(a.x - c.x) < (a.w + c.w) / 2 + 6 && Math.abs(a.y - c.y) < (a.h + c.h) / 2 + 4 && c.y - c.h > 4) {
+      c.y = Math.max(c.h + 4, a.y - a.h - 6); c.el.style.top = c.y + 'px';
+    }
+  }
   // hero marks
   const hm = markEl('hero');
   if (S.mode === 'fight' && (H.ai === 'look-tell' || H.ai === 'look')) { hm.className = 'mark look'; hm.textContent = H.ai === 'look' ? '!' : '?'; hm.style.fontSize = '58px'; placeEl(hm, new THREE.Vector3(H.x + 0.9, 2.9 * heroScale(), H.z)); }
