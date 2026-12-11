@@ -430,8 +430,8 @@ function resolveAttack() {
   if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
-  // round 1 teaches the pop: a bone in the air or in your hands must go back in first (never for long, never for a shattered one)
-  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 12 && !parts.some((p) => p.state === 'shattered') && parts.some((p) => p.state !== 'on')) {
+  // round 1 teaches the pop: a missing bone must go back in first (for at most 12 s, then he falls anyway)
+  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 12 && parts.some((p) => p.state !== 'on')) {
     if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
     H.hp = 1;
     if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
