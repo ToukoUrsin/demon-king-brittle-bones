@@ -34,26 +34,47 @@ let voBus = null, voIndex = null; const voBuf = {}, voPlaying = {};
 export async function voiceInit() {
   if (!AC || voIndex) return;
   voBus = AC.createGain(); voBus.gain.value = 1.0; voBus.connect(master);
-  try { voIndex = await (await fetch('./vo/index.json')).json(); } catch (e) { voIndex = {}; return; }
+  voIndex = await voPrefetch(); if (!Object.keys(voIndex).length) return;
   // warm the cache in the background, a few at a time
   const files = Object.values(voIndex); let i = 0;
   const next = async () => { while (i < files.length) { const f = files[i++]; await loadVo(f); } };
   next(); next(); next();
 }
+// fetch the voice files as bytes at page load (no audio needed yet), decode once audio starts
+const voRaw = {}; let voIdxP = null;
+function voPrefetch() {
+  if (voIdxP) return voIdxP;
+  voIdxP = fetch('./vo/index.json').then((r) => r.json()).then((ix) => { const files = [...new Set(Object.values(ix))]; let i = 0; const next = async () => { while (i < files.length) { const f = files[i++]; try { voRaw[f] = await (await fetch('./vo/' + f)).arrayBuffer(); } catch (e) {} } }; for (let k = 0; k < 4; k++) next(); return ix; }).catch(() => ({}));
+  return voIdxP;
+}
+if (typeof window !== 'undefined') setTimeout(voPrefetch, 300);
+const voLoading = {};
 async function loadVo(f) {
-  if (voBuf[f] !== undefined) return voBuf[f];
+  if (voBuf[f]) return voBuf[f];
+  if (voLoading[f]) return voLoading[f];
   voBuf[f] = null;
-  try { const ab = await (await fetch('./vo/' + f)).arrayBuffer(); voBuf[f] = await new Promise((res, rej) => AC.decodeAudioData(ab, res, rej)); } catch (e) { voBuf[f] = false; }
-  return voBuf[f];
+  return (voLoading[f] = (async () => { try { const ab = voRaw[f] ? voRaw[f].slice(0) : await (await fetch('./vo/' + f)).arrayBuffer(); voBuf[f] = await new Promise((res, rej) => AC.decodeAudioData(ab, res, rej)); } catch (e) { voBuf[f] = false; }
+    return voBuf[f]; })());
+}
+// level meter on the voice bus (checking hooks only): proves a line reached the speakers' mix
+let voAn = null, voMiss = ''; const voStarts = [];
+export function voMeter() {
+  if (!AC || !voBus) return { state: AC ? AC.state : 'none', ready: false };
+  if (!voAn) { voAn = AC.createAnalyser(); voAn.fftSize = 2048; voBus.connect(voAn); }
+  const a = new Float32Array(voAn.fftSize); voAn.getFloatTimeDomainData(a); let m = 0; for (const v of a) m = Math.max(m, Math.abs(v));
+  return { state: AC.state, peak: +m.toFixed(3), clock: +AC.currentTime.toFixed(2), loaded: Object.values(voBuf).filter(Boolean).length, total: voIndex ? new Set(Object.values(voIndex)).size : 0, started: voStarts.slice(-6), muted, lastMiss: voMiss };
 }
 export function voice(who, text) {
   if (LOG) LOG('voice', who, [text]);
-  if (!AC || muted || !voIndex) return 0;
-  const f = voIndex[who + '|' + text]; if (!f) return 0;
+  if (!AC || muted || !voIndex) { voMiss = !AC ? 'no audio' : muted ? 'muted' : 'index not loaded'; return 0; }
+  const f = voIndex[who + '|' + text]; if (!f) { voMiss = 'no clip for ' + who + '|' + text; return 0; }
   const b = voBuf[f];
-  if (!b) { if (b === undefined) loadVo(f); return 0; }
+  if (!b) { voMiss = 'clip not decoded yet'; if (b !== false) { const t0 = AC.currentTime; loadVo(f).then((bb) => { if (bb && AC.currentTime - t0 < 1.2 && !voPlaying[who]) playVo(who, text, f, bb); }); } return 0; }
+  return playVo(who, text, f, b);
+}
+function playVo(who, text, f, b) {
   if (voPlaying[who]) { try { voPlaying[who].stop(); } catch (e) {} }
-  const s = AC.createBufferSource(); s.buffer = b; s.connect(voBus); s.start();
+  const s = AC.createBufferSource(); s.buffer = b; s.connect(voBus); s.start(); voStarts.push(who + ': ' + text + ' (' + b.duration.toFixed(1) + ' s, ' + f + ')');
   voPlaying[who] = s; s.onended = () => { if (voPlaying[who] === s) voPlaying[who] = null; };
   // duck the music under speech
   if (musBus) { const t = AC.currentTime; musBus.gain.cancelScheduledValues(t); musBus.gain.setTargetAtTime(0.14, t, 0.05); musBus.gain.setTargetAtTime(0.32, t + b.duration, 0.3); }

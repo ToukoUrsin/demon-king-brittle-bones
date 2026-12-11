@@ -12,11 +12,12 @@ function findChrome() {
   const walk = (d, depth) => { if (depth > 4) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p, depth + 1); else if (/^(chrome-headless-shell|chrome|headless_shell)$/.test(e.name)) c.push(p); } };
   walk(base, 0); return c.sort().reverse()[0];
 }
-const browser = await chromium.launch({ executablePath: findChrome(), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ executablePath: findChrome(), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 let i = 0;
-for (const [, js] of steps) {
+for (const [, js, opt = {}] of steps) {
   i++;
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const vp = opt.viewport || [1280, 720];
+  const page = await browser.newPage({ viewport: { width: vp[0], height: vp[1] }, hasTouch: !!opt.touch, isMobile: !!opt.touch });
   await page.goto(url + (url.includes('?') ? '&' : '?') + 'debug=dk45');
   await page.waitForFunction(() => window.__dk, null, { timeout: 60000 });
   await page.waitForTimeout(2000);
