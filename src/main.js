@@ -4,8 +4,10 @@ import { audioInit, voiceInit, voice, sfx, musicStart, musicStop, musicTick, set
 import { DIFFS, roundDef, ATTACKS, CARDS, LINES, pick as pickR } from './content.js';
 
 const params = new URLSearchParams(location.search);
-const DEBUG = params.has('debug');
-const FILM = params.has('film');
+// builder hooks (tests, films) need a key; a plain visitor never gets them
+const HOOKS = params.get('debug') === 'dk45';
+const DEBUG = HOOKS;
+const FILM = HOOKS && params.has('film');
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -46,14 +48,22 @@ function fitCamera() {
   camera.updateProjectionMatrix(); renderer.setSize(W(), WH());
 }
 addEventListener('resize', fitCamera); fitCamera();
-scene.add(new THREE.HemisphereLight(0xfff0e0, 0x5a3a7a, 1.4));
+const hemi = new THREE.HemisphereLight(0xfff0e0, 0x5a3a7a, 1.4); scene.add(hemi);
+// each round lights the throne room a little differently
+const MOODS = [[0x2b1650, 0xb08aff, 0xff9a3a], [0x2b1650, 0xb08aff, 0xff9a3a], [0x163040, 0x6affb0, 0x5aff8a], [0x163040, 0x6affb0, 0x5aff8a], [0x3a1838, 0xff7ad0, 0xff5ad0], [0x3a1838, 0xff7ad0, 0xff5ad0], [0x14263e, 0x7ad8ff, 0x6ac8ff], [0x3a0f1a, 0xff4a4a, 0xff3a2a]];
+let arenaRef = null;
+function setMood(r) {
+  const m = MOODS[Math.min(Math.max(1, r), MOODS.length) - 1];
+  scene.background.setHex(m[0]); scene.fog.color.setHex(m[0]); rim.color.setHex(m[1]); rim.intensity = r > 2 ? 1.5 : 0.8;
+  if (arenaRef) { for (const t of arenaRef.torches) { t.pl.color.setHex(m[2]); t.f.material.color.setHex(m[2]); t.f.material.emissive.setHex(m[2]); } arenaRef.win.material.color.setHex(m[2]); }
+}
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.3);
 sun.position.set(3, 12, 8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005;
 Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 10, bottom: -8, near: 1, far: 32 }); sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
 const rim = new THREE.DirectionalLight(0xb08aff, 0.8); rim.position.set(-6, 5, -6); scene.add(rim);
 
-const arena = buildArena(scene);
+const arena = buildArena(scene); arenaRef = arena;
 const KX = -2.4, KZ = 0;
 const CAUL = new THREE.Vector3(-6.0, 0, 3.2), CHEST = new THREE.Vector3(-6.9, 0, 0.2);
 const BOUNDS = { x0: -8.3, x1: 7.2, z0: -2.7, z1: 4.8 };
@@ -688,7 +698,7 @@ function actionPress() {
     let q;
     if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp, '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
     else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp, '#c8ffb8', 36); addGlueBlob(p); }
-    else { q = 0; S.stats.splats++; S.glue += 6; addSus(1.5, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); if (S.offs.length >= 3) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', wp, '#ff9a3a', 40); } else floatText('OFF BEAT', wp, '#88aa66', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
+    else { q = 0; S.stats.splats++; S.glue += 6; addSus(1.5, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 3) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
     S.ringPhase = 0; S.beamT = 0.18;
     S.tut.glued = true; clearHint('glue1');
@@ -865,7 +875,7 @@ function retryRound() {
 function setupRound(retry) {
   if (!retry) snapRound();
   clearTalk();
-  timers.length = 0; S.stats0 = Object.assign({}, S.stats);
+  timers.length = 0; S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round);
   const d = H.def = roundDef(S.round);
   H.hpMax = H.hp = Math.round(d.hp * S.diff.hp);
   H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lookN = 0; H.n = 0; H.flash = 0; H.burn = 0;
@@ -968,14 +978,14 @@ const ov = $('overlay');
 function closeOverlay() { ov.innerHTML = ''; }
 let titleSel = 'normal', titleRound = 1;
 function showTitle() {
-  S.mode = 'title'; $('hud').classList.add('hidden');
+  setMood(1); S.mode = 'title'; $('hud').classList.add('hidden');
   const dcard = (k) => { const d = DIFFS[k]; const b = bestFor(k); return '<div class="diff ' + (k === titleSel ? 'sel' : '') + '" data-k="' + k + '"><div class="n">' + d.name + '</div><div class="t">' + d.blurb + '</div>' + (b ? '<div class="best">Best: round ' + b + (b >= 8 ? ' ★' : '') + '</div>' : '') + '</div>'; };
   ov.innerHTML = '<div class="card0"><h1>THE DEMON KING<br>HAS BRITTLE BONES</h1>' +
     '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Keep him in one piece, and never let the hero notice.</p>' +
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
-    (IS_TOUCH ? '<div class="how"><div>stick</div><div>run: catch bones at the red X, hide the King in the gold circle</div><div>cards</div><div>tap one to whisper his next attack</div><div>SPACE</div><div>by the King: glue on the beat, pop a bone back in</div><div>DASH</div><div>bonk the hero\'s friends</div></div>' : '<div class="how"><div>WASD / ARROWS</div><div>run: catch bones at the red X, hide the King in the gold circle</div><div>1 2 3</div><div>whisper his next attack</div><div>SPACE</div><div>by the King: glue on the beat, pop a bone back in</div><div>SHIFT</div><div>dash: bonk the hero\'s friends</div></div>') +
+    (IS_TOUCH ? '<p class="keys">stick: run · cards: whisper his attack · SPACE: glue and pop · DASH</p>' : '<p class="keys"><b>WASD</b> run · <b>1 2 3</b> whisper his attack · <b>SPACE</b> glue and pop · <b>SHIFT</b> dash</p>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
-    (IS_TOUCH ? '<div class="go" style="color:#ffd23a">TAP A DIFFICULTY TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · R start round · M mute · P pause</p></div>');
+    (IS_TOUCH ? '<div class="go" style="color:#ffd23a">TAP A DIFFICULTY TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
   ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (IS_TOUCH || titleSel === el.dataset.k) { titleSel = el.dataset.k; startRun(titleSel, titleRound); } else { titleSel = el.dataset.k; showTitle(); } }));
   const go = ov.querySelector('.go'); if (go) go.onclick = () => { audioInit(); startRun(titleSel || 'normal', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
@@ -1087,7 +1097,7 @@ function updateTray(force) {
 // ---------- HUD ----------
 let hintRect = null;
 function updateHud() {
-  if (S.mode === 'fight') { chest.sign.visible = S.round === 1 || parts.some((p) => p.state === 'shattered'); cauldron.sign.visible = S.round === 1 || S.glue < 40; } else { chest.sign.visible = cauldron.sign.visible = true; }
+  if (S.mode === 'fight') { const early = S.round === 1 && S.rt - (S.roundAt || 0) < 10; chest.sign.visible = early || parts.some((p) => p.state === 'shattered'); cauldron.sign.visible = early || S.glue < 40; } else { chest.sign.visible = cauldron.sign.visible = S.mode === 'title'; }
   // the hint never hides what you need to see: it fades when the gold circle, a landing X or the imp is under it
   const hEl = $('hint');
   if (hEl.style.display === 'block') {

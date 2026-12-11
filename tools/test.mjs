@@ -21,7 +21,7 @@ const logs = [];
 page.on('console', (m) => logs.push('[' + m.type() + '] ' + m.text()));
 page.on('pageerror', (e) => logs.push('[pageerror] ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 3).join(' | ')));
 const seed = process.argv[3] || '7';
-await page.goto('http://localhost:4321/?debug&film&seed=' + seed);
+await page.goto('http://localhost:4321/?debug=dk45&film&seed=' + seed);
 await page.waitForFunction(() => window.__dk, null, { timeout: 30000 });
 const ev = (f, a) => page.evaluate(f, a);
 const shot = async (n) => { for (let k = 0; k < 4; k++) { try { await page.screenshot({ path: path.join(out, n + '.png'), timeout: 20000 }); return; } catch (e) { logs.push('SHOT RETRY ' + n + ' ' + k); await ev(() => window.__dk.advance(0.0001, 10000)).catch(() => {}); await new Promise((r) => setTimeout(r, 800)); } } logs.push('SHOT FAILED ' + n); };

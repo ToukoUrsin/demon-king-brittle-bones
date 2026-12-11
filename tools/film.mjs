@@ -45,7 +45,7 @@ for (const shot of spec.shots) {
   const fps = shot.fps || spec.fps || 24, vp = shot.vp || spec.vp || [1920, 1080];
   page = await browser.newPage({ viewport: { width: vp[0], height: vp[1] }, deviceScaleFactor: shot.dpr || spec.dpr || 1 });
   page.on('pageerror', (e) => log.push(shot.id + ' [pageerror] ' + e.message));
-  await page.goto('http://localhost:4322/?debug&film&seed=' + (shot.seed || 7));
+  await page.goto('http://localhost:4322/?debug=dk45&film&seed=' + (shot.seed || 7));
   await page.waitForFunction(() => window.__dk, null, { timeout: 30000 });
   const ev = (f, a) => page.evaluate(f, a);
   const js = (c) => ev((c) => { try { return String((0, eval)(c)); } catch (e) { return 'ERR ' + e.message; } }, c);

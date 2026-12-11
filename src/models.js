@@ -87,7 +87,7 @@ export function buildArena(scene) {
   for (const z of [-1.35, 1.35]) mesh(geo.box(0.62, 4.6, 0.32), M(0xc9962a, { metalness: 0.35, roughness: 0.45 }), -0.05, 2.3, z, door, true);
   mesh(geo.box(0.62, 0.36, 3.05), M(0xc9962a, { metalness: 0.35, roughness: 0.45 }), -0.05, 4.5, 0, door, true);
   { const ring = mesh(geo.tor(0.18, 0.04, 6, 10), M(0xc9962a, { metalness: 0.5 }), -0.44, 1.9, -0.35, door, true); ring.rotation.y = Math.PI / 2; }
-  return { torches };
+  return { torches, win };
 }
 
 export function buildCauldron(scene, x, z) {
