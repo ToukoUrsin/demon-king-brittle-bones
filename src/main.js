@@ -169,7 +169,7 @@ function placeEl(el, wp, minY = 0) { const [x, y, z] = scr(wp); const hw = Math.
 let hintKey = '', hintUntil = 0;
 function hint(html, dur = 4, key, urgent) {
   if (S.mode !== 'fight') return;
-  if (IS_TOUCH) html = html.replace('press <b>1</b>, <b>2</b> or <b>3</b> (or click a card)', '<b>tap a card</b>').replace('(SHIFT, or SPACE away from the King)', '(DASH button)').replace(/press <b>SPACE<\/b>/g, 'tap <b>GLUE/POP</b>');
+  if (IS_TOUCH) html = html.replace('press <b>1</b>, <b>2</b> or <b>3</b> (or click a card)', '<b>tap a card</b>').replace('(SHIFT, or SPACE away from the King)', '(DASH button)').replace(/press <b>SPACE<\/b>/gi, (m) => (m[0] === 'P' ? 'Tap' : 'tap') + ' <b>GLUE/POP</b>');
   const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; el.className = urgent ? 'urgent' : ''; hintRect = null;
   hintKey = key || html; hintUntil = S.rt + dur;
 }
