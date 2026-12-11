@@ -16,7 +16,7 @@ function findChrome() {
   walk(base, 0); return c.sort().reverse()[0];
 }
 const browser = await chromium.launch({ executablePath: findChrome(), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, ...(process.env.TOUCH ? { hasTouch: true, isMobile: true } : {}) });
 const logs = [];
 page.on('console', (m) => logs.push('[' + m.type() + '] ' + m.text()));
 page.on('pageerror', (e) => logs.push('[pageerror] ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 3).join(' | ')));
@@ -56,12 +56,13 @@ if (mode === 'script') {
     if (st[0] === 'eval') { const r = await ev((c) => { try { return String((0, eval)(c)); } catch (e) { return 'ERR ' + e.message; } }, st[1]); if (r && r !== 'undefined') logs.push('EVAL ' + r); }
     else if (st[0] === 'adv') await ev(([s, f]) => window.__dk.advance(s, f), [st[1], st[2] || 12]);
     else if (st[0] === 'shot') await shot(st[1]);
+    else if (st[0] === 'glb') { const b = await ev((w) => window.__dk.glb(w), st[2] || 'dynamic'); fs.writeFileSync(path.join(out, st[1] + '.glb'), Buffer.from(b, 'base64')); const info = await ev(() => window.__dk.snapInfo()); fs.writeFileSync(path.join(out, st[1] + '.json'), JSON.stringify(info)); }
   }
   logs.push('STATE ' + JSON.stringify(await ev(() => window.__dk.state())));
 }
 if (mode === 'balance') {
   const res = [];
-  for (const diff of ['easy', 'normal', 'hard']) for (const skill of [0.9, 0.6, 0.35]) for (const sd of [1, 2, 3, 4]) {
+  for (const diff of ['easy', 'normal', 'hard']) for (const skill of (process.env.SKILLS || '0.9,0.6,0.35,0').split(',').map(Number)) for (const sd of [1, 2, 3, 4]) {
     const r = await ev(([diff, skill, sd]) => {
       const d = window.__dk; d.seed(sd * 977); d.start(diff); d.autoplay(skill);
       const rounds = []; let t0 = d.S.t;

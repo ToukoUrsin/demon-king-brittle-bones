@@ -26,7 +26,7 @@ canvas{display:block}
 .bn:before,.bn:after{content:"";position:absolute;top:-3px;width:7px;height:13px;background:#fff1d6;border-radius:50%}
 .bn:before{left:-4px}.bn:after{right:-4px}
 #world{position:absolute;inset:0;overflow:hidden}
-.bubble{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#1d1030;padding:6px 12px;border-radius:12px;font-weight:900;font-size:18px;max-width:300px;text-align:center;border:3px solid #1d1030;box-shadow:0 3px 0 #0006;line-height:1.15;transition:opacity .2s}
+.bubble{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#1d1030;padding:6px 12px;border-radius:12px;font-weight:900;font-size:18px;width:max-content;max-width:300px;text-align:center;border:3px solid #1d1030;box-shadow:0 3px 0 #0006;line-height:1.15;transition:opacity .2s}
 .bubble:after{content:'';position:absolute;left:50%;bottom:-11px;margin-left:-8px;border:8px solid transparent;border-top-color:inherit;border-bottom:0}
 .bubble.king{background:#ffd9d4;border-color:#9a1020;color:#6a0010;font-size:20px;letter-spacing:.02em}
 .bubble.hero{background:#dcecff;border-color:#1a4aa0;color:#0d2a66}
@@ -110,3 +110,33 @@ canvas{display:block}
 
 body.clean #hud,body.clean #tray,body.clean #hint,body.clean #btns,body.clean #touch,body.clean #ring{display:none!important}
 body.clean2 .bubble,body.clean2 .float,body.clean2 .mark,body.clean2 .banner,body.clean2 .lbl,body.clean2 .tag{display:none!important}
+
+#rotate{display:none;position:fixed;inset:0;z-index:30;background:#1a0b2e;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px}
+#rotate .ph{font-size:64px;animation:rot 1.6s ease-in-out infinite}
+#rotate b{font-size:26px;color:#ffd23a;paint-order:stroke fill;-webkit-text-stroke:4px #3a0a10}
+#rotate span{font-size:16px;color:#d8c8ff}
+@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (max-width:700px){#rotate{display:flex}}
+@media (max-height:500px){
+.card0{padding:10px 18px;max-width:94vw}
+.card0 h1{font-size:28px;-webkit-text-stroke:3px #3a0a10;text-shadow:0 3px 0 #3a0a10}
+.card0 p{font-size:13px;margin:4px 0}
+.diffs{flex-direction:row;gap:8px;margin:8px 0 4px}
+.diff{width:150px;padding:6px}.diff .n{font-size:15px}.diff .t{font-size:11px}
+.how{display:none}
+.go{font-size:16px;margin-top:6px}
+.card0 .sub{font-size:12px}
+.stats{font-size:13px}
+.cards{flex-direction:row;gap:10px}.c{width:170px;padding:8px}.c .t{font-size:12px}.c .n{font-size:15px;margin:4px 0}.c .i{width:40px;height:40px;font-size:18px}
+.btn{font-size:14px;padding:6px 12px}
+#top .panel{padding:3px 8px}.lbl{font-size:10px}
+.wcard{width:88px;padding:3px 5px}.wcard .n{font-size:14px}.wcard .d{display:none}.wcard .pips{font-size:9px}
+#hint{bottom:66px;font-size:13px;white-space:normal;width:auto;max-width:56vw;text-align:center;padding:5px 10px}
+.bubble{font-size:12px;max-width:170px;padding:4px 8px}.bubble.king{font-size:13px}
+.banner{top:20%}.banner .b1{font-size:40px;-webkit-text-stroke:4px #3a0a10}.banner .b2{font-size:16px}
+.float{font-size:34px!important}
+#stick{left:14px;bottom:14px;width:110px;height:110px}#stick i{left:30px;top:30px}
+#tAct{right:16px;bottom:62px;width:80px;height:80px;font-size:14px}
+#tDash{right:104px;bottom:14px;width:56px;height:56px;font-size:12px}
+#btns{top:100px;bottom:auto}
+}

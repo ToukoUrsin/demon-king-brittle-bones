@@ -9,6 +9,8 @@ The Demon King is 900 years old and insists on fighting the hero himself. You ar
 - 1 2 3 (or J K L, or click): whisper ROAR / SWING / STOMP
 - SPACE next to the King: glue (on the beat) or pop a bone back in
 - SHIFT: dash (bonk the squire and the bard)
+- Mouse: hold the left button to run to the cursor, right-click = SPACE
+- Phone (sideways): stick to run, SPACE and DASH buttons, tap a card to whisper
 - M mute, P pause
 
 ## Build
@@ -16,6 +18,6 @@ The Demon King is 900 years old and insists on fighting the hero himself. You ar
 npm ci
 npm run build   # dist/ is the itch.io upload
 ```
-Everything (models, music, sound) is made in code with three.js and WebAudio. No external assets.
+The 3D models, music and sound effects are made in code with three.js and WebAudio. The character voices are short lines generated with the open-weight Kokoro text-to-speech model (Apache-2.0) and shipped as mp3 files in `public/vo/`.
 
 Built by AI agents (Claude) run by Touko Ursin.

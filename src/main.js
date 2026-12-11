@@ -19,6 +19,7 @@ const pick = (a) => pickR(a, rng);
 
 // ---------- renderer / scene ----------
 const W = () => innerWidth, WH = () => innerHeight;
+const IS_TOUCH = ('ontouchstart' in window || navigator.maxTouchPoints > 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: FILM });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(W(), WH());
@@ -50,6 +51,9 @@ const CAUL = new THREE.Vector3(-6.0, 0, 3.2), CHEST = new THREE.Vector3(-6.9, 0,
 const BOUNDS = { x0: -8.3, x1: 7.2, z0: -2.7, z1: 4.8 };
 const cauldron = buildCauldron(scene, CAUL.x, CAUL.z);
 const chest = buildChest(scene, CHEST.x, CHEST.z);
+const STATIC = new Set(scene.children); // the room itself (film snapshots export it once)
+let filmMod = null;
+const getFilm = async () => filmMod || (filmMod = (await import('./film.js')).makeFilm({ scene, camera, staticSet: STATIC }));
 
 const K = buildKing(); K.king.position.set(KX, 0, KZ); scene.add(K.king);
 const parts = K.parts;
@@ -117,16 +121,25 @@ function say(who, text, dur) {
   b.until = S.rt + Math.max(vd + 0.6, dur || clamp(1.6 + text.length * 0.055, 2.2, 4.5));
   b.el.style.opacity = 1;
 }
+const floatsLive = [];
 function floatText(text, wp, color = '#fff', size = 52) {
-  const [x, y] = scr(wp); const d = document.createElement('div'); d.className = 'float'; d.textContent = text;
+  let [x, y] = scr(wp); const d = document.createElement('div'); d.className = 'float'; d.textContent = text;
+  // never stack on a word that is still on screen
+  const now = S.rt; for (let i = floatsLive.length - 1; i >= 0; i--) if (now - floatsLive[i].t > 1.0) floatsLive.splice(i, 1);
+  const hw = text.length * size * 0.33;
+  for (let k = 0; k < 6; k++) { const hit = floatsLive.find((f) => Math.abs(f.x - x) < f.hw + hw && Math.abs(f.y - y) < (f.s + size) * 0.55); if (!hit) break; y = hit.y - (hit.s + size) * 0.6; }
+  x = clamp(x, hw + 8, W() - hw - 8); y = Math.max(size, y);
+  floatsLive.push({ x, y, hw, s: size, t: now });
   d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.color = color; d.style.fontSize = size + 'px'; worldEl.appendChild(d);
   setTimeout(() => d.remove(), 1150);
 }
 const marks = {};
 function markEl(id, cls) { if (!marks[id]) { const d = document.createElement('div'); d.className = 'mark ' + (cls || ''); worldEl.appendChild(d); marks[id] = d; } return marks[id]; }
-function placeEl(el, wp, minY = 0) { const [x, y, z] = scr(wp); el.style.left = clamp(x, 60, W() - 60) + 'px'; el.style.top = Math.max(minY, y) + 'px'; el.style.display = z < 1 ? 'block' : 'none'; }
+function placeEl(el, wp, minY = 0) { const [x, y, z] = scr(wp); const hw = Math.max(40, (el.offsetWidth || 0) / 2 + 8); el.style.left = clamp(x, hw, W() - hw) + 'px'; el.style.top = Math.max(minY, y) + 'px'; el.style.display = z < 1 ? 'block' : 'none'; }
 let hintKey = '', hintUntil = 0;
 function hint(html, dur = 4, key, urgent) {
+  if (S.mode !== 'fight') return;
+  if (IS_TOUCH) html = html.replace('press <b>1</b>, <b>2</b> or <b>3</b> (or click a card)', '<b>tap a card</b>').replace('(SHIFT, or SPACE away from the King)', '(DASH button)').replace('press <b>SPACE</b>', 'tap <b>SPACE</b>');
   const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; el.className = urgent ? 'urgent' : '';
   hintKey = key || html; hintUntil = S.rt + dur;
 }
@@ -163,7 +176,7 @@ function clearGlue(p) { for (const b of p.glueBlobs) b.parent && b.parent.remove
 // ---------- parts ----------
 function attachPart(p, silent) {
   K.king.add(p.g); p.g.position.copy(p.socket); p.g.rotation.set(0, 0, 0); p.g.scale.setScalar(1);
-  p.state = 'on'; p.g.visible = true;
+  p.state = 'on'; p.g.visible = true; p.missT = 0;
   if (!silent) { p.cracks = p.spare ? 0 : Math.min(p.cracks, 1); p.flash = 1; }
 }
 function attachedParts() { return parts.filter((p) => p.state === 'on'); }
@@ -178,6 +191,11 @@ function crackPart(p, amt, src) {
   if (p.cracks >= S.mods.maxC) snapPart(p, src);
 }
 
+function underUi(x, z) {
+  const [sx, sy] = scr(new THREE.Vector3(x, 0, z));
+  for (const id of ['tray', 'hint', 'hud']) { const el = $(id); if (!el || el.offsetParent === null) continue; const r = el.getBoundingClientRect(); if (!r.width) continue; if (sx > r.left - 50 && sx < r.right + 50 && sy > r.top - 60 && sy < r.bottom + 40) return true; }
+  return sy > WH() - 40 || sx < 40 || sx > W() - 40;
+}
 function snapPart(p, src) {
   if (p.state !== 'on') return;
   S.stats.snaps++;
@@ -195,7 +213,7 @@ function snapPart(p, src) {
     const dist = tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach);
     tx = IS.x + Math.cos(a) * dist; tz = IS.z + Math.sin(a) * dist * 0.8;
     tries++;
-  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.6 || Math.hypot(tx - H.x, tz - H.z) < 1.0) && tries < 40);
+  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.6 || Math.hypot(tx - H.x, tz - H.z) < 1.0 || underUi(tx, tz)) && tries < 40);
   tx = clamp(tx, BOUNDS.x0 + 0.6, BOUNDS.x1 - 0.8); tz = clamp(tz, BOUNDS.z0 + 0.5, BOUNDS.z1 - 0.4);
   const g = 22;
   const restY = 0.3;
@@ -541,7 +559,8 @@ function updateHero(dt) {
   // passive suspicion from missing bones (he is not blind)
   if (h.ai !== 'stun' && !h.ai.startsWith('look')) {
     let pv = 0;
-    for (const p of parts) if (p.state !== 'on') pv += kind(p) === 'head' ? 3.2 : 1.7;
+    // a missing bone gets more obvious the longer it stays missing
+    for (const p of parts) if (p.state !== 'on') { p.missT = (p.missT || 0) + dt; pv += (kind(p) === 'head' ? 3.2 : 1.7) * Math.min(4, 1 + p.missT / 6); }
     if (pv > 0) addSus(pv * dt * S.diff.sus, 'passive');
     else S.sus = Math.max(0, S.sus - 2.5 * dt);
   }
@@ -648,7 +667,7 @@ function updateImp(dt) {
       if (d > 0.25) { const k = Math.min(1, d / 0.8); ix += (dx / d) * k; iz += (dz / d) * k; }
     }
   }
-  if (bot.on) { const b = botMove(); ix = b[0]; iz = b[1]; }
+  if (bot.on) { const b = bot.skill <= 0 ? [0, 0] : botMove(); ix = b[0]; iz = b[1]; }
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const sp = 5.4 * S.mods.speed * (S.carry.length ? 0.92 : 1);
   IS.dash -= dt; IS.dashCd -= dt;
@@ -780,13 +799,13 @@ function setupRound() {
   for (const f of flyers) { f.marker.visible = false; if (f.p.state === 'flying') { f.p.state = 'shattered'; f.p.g.visible = false; } } flyers.length = 0;
   // between rounds the Royal Infirmary puts him back together
   for (const p of parts) { if (p.state !== 'on') attachPart(p, true); }
-  S.carry = [];
+  S.carry = []; IS.x = KX - 1.8; IS.z = 1.9; IS.vx = IS.vz = 0;
   if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.6);
   S.sus = Math.max(0, S.sus * 0.35);
   S.mode = 'fight'; S.modeT = 0;
   $('heroName').textContent = 'ROUND ' + S.round + ' · SIR BRANNOC ' + d.title.toUpperCase();
-  later(1.7, () => say('hero', d.intro, 3.2));
-  later(3.0, () => say('king', d.king, 3));
+  later(2.1, () => say('hero', d.intro, 3.2));
+  later(3.5, () => say('king', d.king, 3));
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
   if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
   if (S.round > 1) clearHint();
@@ -799,12 +818,12 @@ function startRun(diffKey) {
   resetRun();
   S.tut = S.firstRun ? {} : { whisperHint: true, whispered: 1, glueHint: true, glued: true, catchHint: true, caught: true, lookHint: true, firstSnap: true, forced: true, popped: true, lowGlue: true, shatter: false, spareHint: false };
   S.firstRun = false; S.loseReason = '';
-  closeOverlay(); $('hud').classList.remove('hidden');
+  closeOverlay(); clearHint(); $('hud').classList.remove('hidden');
   audioInit(); voiceInit(); musicStart();
   setupRound();
 }
 function winRound() {
-  S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
+  clearHint(); S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
   sfx.win(); flash(0.35, '#ffd23a'); banner('ROUND WON!', pick(['The hero flees!', 'He suspects nothing!', 'Still in one piece!']));
   say('hero', pick(LINES.heroFlee), 2.6);
   later(0.8, () => say('king', pick(LINES.kingWin), 3));
@@ -816,7 +835,7 @@ function winRound() {
 }
 function lose(reason) {
   if (S.mode !== 'fight') return;
-  S.mode = 'lose'; S.modeT = 0; S.loseReason = reason;
+  S.mode = 'lose'; S.modeT = 0; S.loseReason = reason; clearHint();
   sfx.lose(); flash(0.6, '#ff2a2a'); slowmo(1.2, 0.25);
   H.ai = 'noticed';
   if (reason === 'sus') { say('hero', LINES.heroNoticed, 4); later(1.0, () => say('king', '...MINION. WHAT DID YOU DO.', 3)); }
@@ -845,7 +864,7 @@ function showTitle() {
     '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Keep him in one piece, and never let the hero notice.</p>' +
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
     '<div class="how"><div>WASD / ARROWS</div><div>run</div><div>1 2 3</div><div>whisper his next attack: ROAR · SWING · STOMP</div><div>SPACE by the King</div><div>glue cracks on the beat · pop a bone back in</div><div>red X</div><div>catch a snapped bone before it shatters</div><div>gold circle</div><div>hide him from the hero when he LOOKS</div><div>SHIFT</div><div>dash (bonk sidekicks)</div></div>' +
-    '<div class="go">PRESS SPACE TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>';
+    (IS_TOUCH ? '<div class="go">TAP A DIFFICULTY TO START</div><p class="sub">stick: run · SPACE button: glue, pop a bone in · DASH: bonk sidekicks</p></div>' : '<div class="go">PRESS SPACE TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
   ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { titleSel = el.dataset.k; audioInit(); startRun(titleSel); }));
 }
 let offered = [];
@@ -885,18 +904,20 @@ function statsHtml() {
   const st = S.stats; const mins = Math.floor((S.t - st.t0) / 60), secs = Math.floor((S.t - st.t0) % 60);
   return '<div class="stats"><div>Rounds won</div><div>' + (S.mode === 'lose' ? S.round - 1 : S.round) + '</div><div>Bones caught mid-air</div><div>' + st.catches + '</div><div>Perfect glue dabs</div><div>' + st.perfects + '</div><div>Bones popped back in</div><div>' + st.pops + '</div><div>Hero looks blocked</div><div>' + st.blocks + '</div><div>Sidekicks bonked</div><div>' + st.bonks + '</div><div>Bones shattered</div><div>' + st.shatters + '</div><div>Time</div><div>' + mins + ':' + String(secs).padStart(2, '0') + '</div></div>';
 }
+let ovShownAt = 0;
+const ovReady = () => S.rt - ovShownAt > 1.2;
 function showLose() {
-  musicStop();
+  musicStop(); ovShownAt = S.rt;
   const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'The King ran out of spare bones.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p>' + statsHtml() +
     '<div><span class="btn" id="bRetry">R · TRY AGAIN</span><span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
-  $('bRetry').onclick = () => startRun(S.diff.key); $('bMenu').onclick = showTitle;
+  $('bRetry').onclick = () => { if (ovReady()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovReady()) showTitle(); };
 }
 function showVictory() {
-  S.mode = 'victory'; musicStop(); sfx.win();
+  S.mode = 'victory'; musicStop(); sfx.win(); ovShownAt = S.rt;
   ov.innerHTML = '<div class="card0"><h1>LONG LIVE THE KING!</h1><p>Sir Brannoc hangs up his sword and opens a bakery.<br>The Demon King never found out how close it was. <i>You</i> know.</p>' + statsHtml() +
     '<p class="sub">Difficulty: ' + S.diff.name + '</p><div><span class="btn" id="bEndless">ENTER · KEEP GOING (ENDLESS)</span><span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
-  $('bEndless').onclick = goEndless; $('bMenu').onclick = showTitle;
+  $('bEndless').onclick = () => { if (ovReady()) goEndless(); }; $('bMenu').onclick = () => { if (ovReady()) showTitle(); };
 }
 function goEndless() { S.endless = true; showCards(); }
 let paused = false;
@@ -964,7 +985,7 @@ function updateHud() {
   // catch tags over landing markers
   for (let i = 0; i < 3; i++) {
     const t = markEl('catch' + i, 'tag'); const f = flyers[i];
-    if (f && S.mode === 'fight') { t.className = 'tag'; t.style.fontSize = '18px'; t.textContent = 'CATCH ' + kind(f.p).toUpperCase() + '!'; placeEl(t, f.land.clone().add(new THREE.Vector3(0, 0.5, 0))); }
+    if (f && S.mode === 'fight') { t.className = 'tag'; t.style.fontSize = '18px'; t.textContent = 'CATCH ' + kind(f.p).toUpperCase() + '!'; const nearProp = Math.hypot(f.land.x - CAUL.x, f.land.z - CAUL.z) < 2.2 || Math.hypot(f.land.x - CHEST.x, f.land.z - CHEST.z) < 2.2; placeEl(t, f.land.clone().add(new THREE.Vector3(0, nearProp ? 2.6 : 0.5, 0))); }
     else t.style.display = 'none';
   }
   // carry tag
@@ -1067,8 +1088,8 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (m === 'cards') { const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (i >= 0) chooseCard(i % 3); return; }
-  if (m === 'lose' && ov.innerHTML) { if (e.code === 'KeyR' || e.code === 'Space' || e.code === 'Enter') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
-  if (m === 'victory') { if (e.code === 'Enter' || e.code === 'Space') goEndless(); else if (e.code === 'Escape') showTitle(); }
+  if (m === 'lose' && ov.innerHTML) { if (!ovReady()) return; if (e.code === 'KeyR' || e.code === 'Enter') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
+  if (m === 'victory') { if (!ovReady()) return; if (e.code === 'Enter') goEndless(); else if (e.code === 'Escape') showTitle(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); if (S.mode === 'fight' && !paused && !FILM && !bot.on) togglePause(); });
@@ -1093,7 +1114,7 @@ addEventListener('blur', () => { mouse.held = false; });
 
 // touch: a stick, an action button and a dash button
 const touch = { x: 0, y: 0 };
-if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+if (IS_TOUCH) {
   const t = $('touch');
   t.innerHTML = '<div class="tbtn" id="stick"><i></i></div><div class="tbtn" id="tAct">SPACE</div><div class="tbtn" id="tDash">DASH</div>';
   const st = $('stick'), knob = st.querySelector('i'); let sid = null, cx = 0, cy = 0;
@@ -1130,7 +1151,7 @@ function botMove2() {
 function botAct(dt) {
   if (!bot.on || S.mode !== 'fight') return;
   bot.pressCd -= dt;
-  if (KS.ai === 'choose' && KS.chooseT > 0.5 / bot.skill) {
+  if (KS.ai === 'choose' && KS.chooseT > 0.5 / Math.max(0.6, bot.skill)) {
     const av = ATTACKS.map((a, i) => [a, i]).filter(([a]) => attackAvailable(a));
     if (av.length) {
       let best = null, bs = -1e9;
@@ -1144,6 +1165,7 @@ function botAct(dt) {
       if (bs > -50) whisper(best);
     }
   }
+  if (bot.skill <= 0) return; // neglect bot: whispers only
   if (S.carry.length && nearKing() && bot.pressCd <= 0) { actionPress(); bot.pressCd = 0.25; return; }
   if (S.ringTarget && S.ringTarget.cracks >= 0.6 && S.glue >= 10 && bot.pressCd <= 0) {
     if (bot.want == null) bot.want = clamp(0.82 + (rng() - 0.5) * 0.5 * (1.15 - bot.skill), 0.3, 0.94);
@@ -1167,7 +1189,8 @@ function frame(rdt) {
   S.rt += rdt;
   if (S.slowLeft > 0) { S.slowLeft -= rdt; if (S.slowLeft <= 0) S.timeScale = 1; }
   const dt = rdt * S.timeScale;
-  if (!paused) {
+  const sideways = innerHeight > innerWidth && innerWidth < 700; // the rotate card covers the game
+  if (!paused && !sideways) {
     acc += dt; let n = 0;
     while (acc >= STEP && n < 20) { simStep(STEP); acc -= STEP; n++; }
     if (n >= 20) acc = 0;
@@ -1195,6 +1218,7 @@ requestAnimationFrame(loop);
 
 if (DEBUG || FILM) {
   window.__dk = {
+    lose: (r) => lose(r || 'sus'),
     S, H, KS, IS, PART, parts, bot, flyers,
     start: (d = 'normal') => startRun(d),
     round: (n) => { S.round = n; setupRound(); },
@@ -1208,6 +1232,12 @@ if (DEBUG || FILM) {
     state: () => ({ mode: S.mode, round: S.round, sus: Math.round(S.sus), glue: Math.round(S.glue), spares: S.spares, heroHp: Math.round(H.hp), heroAi: H.ai, kingAi: KS.ai, carry: S.carry.length, flyers: flyers.length, stats: S.stats, parts: parts.map((p) => p.name + ':' + p.state + ':' + p.cracks.toFixed(1)).join(' '), plan: bot.plan }),
     seed: (s) => { rng = mulberry32(s); },
     cam: (pos, look, fov, shake) => { if (!pos) { dirCam = null; fitCamera(); return; } dirCam = { pos, look, fov, shake }; },
+    glb: async (which = 'dynamic') => (await getFilm()).glb(which),
+    logStart: async () => (await getFilm()).logStart(),
+    logT: async (t) => { (await getFilm()).log.t = t; },
+    logTake: async () => (await getFilm()).logTake(),
+    renderAudio: async (ev, dur, music) => (await getFilm()).renderAudio(ev, dur, music),
+    snapInfo: async () => { const f = await getFilm(); return { cam: f.cam(), lights: f.lights(), t: S.t }; },
     clean: (lvl = 1) => { document.body.classList.toggle('clean', lvl >= 1); document.body.classList.toggle('clean2', lvl >= 2); },
     world: () => ({ K: [KX, KZ], H: [H.x, H.z], I: [IS.x, IS.z], flyers: flyers.map((f) => { const v = new THREE.Vector3(); f.p.g.getWorldPosition(v); return [v.x, v.y, v.z, f.land.x, f.land.z]; }) }),
   };

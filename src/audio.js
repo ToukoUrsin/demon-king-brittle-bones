@@ -1,5 +1,21 @@
 // All sound is made in code with WebAudio: no samples.
 let AC = null, master = null, sfxBus = null, musBus = null, muted = false, musicOn = true;
+let LOG = null, logDepth = 0;
+export function audioLog(fn) { LOG = fn; }
+// film: render sound offline into an OfflineAudioContext
+export function audioInitOffline(ctx) {
+  AC = ctx; muted = false;
+  master = AC.createGain(); master.gain.value = 0.8;
+  const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  master.connect(comp).connect(AC.destination);
+  sfxBus = AC.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
+  musBus = AC.createGain(); musBus.gain.value = 0.32; musBus.connect(master);
+  voBus = AC.createGain(); voBus.gain.value = 1.0; voBus.connect(master);
+}
+export async function voiceLoadAll() {
+  voIndex = await (await fetch('./vo/index.json')).json();
+  await Promise.all(Object.values(voIndex).map((f) => loadVo(f)));
+}
 export function audioInit() {
   if (!AC) {
     try {
@@ -31,6 +47,7 @@ async function loadVo(f) {
   return voBuf[f];
 }
 export function voice(who, text) {
+  if (LOG) LOG('voice', who, [text]);
   if (!AC || muted || !voIndex) return 0;
   const f = voIndex[who + '|' + text]; if (!f) return 0;
   const b = voBuf[f];
@@ -94,6 +111,7 @@ export const sfx = {
 };
 
 // ---- a little villain polka, sequenced ahead of time ----
+for (const k of Object.keys(sfx)) { const f = sfx[k]; sfx[k] = (...a) => { if (LOG && logDepth === 0) LOG('sfx', k, a); logDepth++; try { return f(...a); } finally { logDepth--; } }; }
 const BPM = 132;
 const N = (n) => 440 * Math.pow(2, (n - 69) / 12);
 // bars of [bass, chord root] in D minor: Dm, Dm, Gm, A, Dm, Bb, Gm, A
@@ -102,10 +120,10 @@ const minor = [0, 3, 7];
 const major = [0, 4, 7];
 const mel = [74, 77, 76, 74, 73, 74, 76, 77, 79, 77, 76, 74, 76, 73, 69, null, 74, 77, 81, 79, 77, 76, 74, 73, 74, 70, 74, 77, 76, 73, 74, null];
 let seqT = 0, step = 0, intensity = 0, musicPlaying = false;
-export function setIntensity(v) { intensity = v; }
+export function setIntensity(v) { if (LOG && Math.abs(v - (setIntensity.last ?? -1)) > 0.05) { setIntensity.last = v; LOG('music', 'intensity', [v]); } intensity = v; }
 export function setMusic(on) { musicOn = on; }
-export function musicStart() { if (!AC) return; musicPlaying = true; seqT = AC.currentTime + 0.1; step = 0; }
-export function musicStop() { musicPlaying = false; }
+export function musicStart() { if (LOG) LOG('music', 'start', []); if (!AC) return; musicPlaying = true; seqT = AC.currentTime + 0.1; step = 0; }
+export function musicStop() { if (LOG) LOG('music', 'stop', []); musicPlaying = false; }
 function mtone(f, t, d, type, v) {
   const o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t);

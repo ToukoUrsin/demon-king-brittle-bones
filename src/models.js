@@ -157,8 +157,10 @@ export function buildKing() {
   mesh(geo.box(0.3, 0.3, 0.3), M(0xff3a3a, { emissive: 0xaa0000, emissiveIntensity: 0.6 }), 0.95, 2.25, 0, body); // buckle gem
   // pauldrons
   for (const s of [-1, 1]) {
-    mesh(geo.ico(0.48), bk, 0, 3.45, s * 0.98, body);
-    for (let k = 0; k < 3; k++) { const sp = mesh(geo.cone(0.12, 0.55, 4), bk, -0.2 + k * 0.2, 3.85, s * 1.05, body); sp.rotation.x = s * -0.35; }
+    // a shallow plum shoulder plate with a gold rim, set out from the head so it never reads as a blob on his face
+    const pd = mesh(new THREE.SphereGeometry(0.46, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), robeD, 0, 3.32, s * 1.08, body); pd.scale.set(1, 0.62, 0.9); pd.rotation.x = s * 0.35;
+    const rim = mesh(geo.tor(0.44, 0.05, 4, 10), gd, 0, 3.33, s * 1.1, body); rim.rotation.x = Math.PI / 2 + s * 0.35;
+    for (let k = 0; k < 2; k++) { const sp = mesh(geo.cone(0.08, 0.36, 4), gd, -0.12 + k * 0.24, 3.58, s * 1.2, body); sp.rotation.x = s * 0.5; }
   }
   // cape
   const cape = new THREE.Group(); cape.position.set(-0.75, 3.5, 0); body.add(cape);
@@ -206,8 +208,10 @@ export function buildKing() {
     for (let i = 0; i < 4; i++) mesh(geo.box(0.06, 0.08, 0.06), bm, 0.38, 0.05, -0.2 + i * 0.13, jaw);
     const beard = mesh(geo.cone(0.34, 1.25, 5), M(0xf2f2f6), 0.32, -0.62, 0, jaw); beard.rotation.z = Math.PI + 0.12;
     for (const s of [-1, 1]) {
-      const h1 = mesh(geo.cone(0.14, 0.7, 5), bk, -0.05, 1.12, s * 0.42, g); h1.rotation.x = s * -0.7;
-      const h2 = mesh(geo.cone(0.08, 0.5, 5), bk, -0.18, 1.5, s * 0.7, g); h2.rotation.set(s * -1.3, 0, 0.4);
+      // horns sweep out to the sides and back, in a dark horn colour that reads as horn, not as a hole
+      const hornM = M(0x4a3048);
+      const h1 = mesh(geo.cone(0.14, 0.7, 5), hornM, -0.15, 1.08, s * 0.5, g); h1.rotation.set(s * -1.05, 0, 0.35);
+      const h2 = mesh(geo.cone(0.08, 0.5, 5), hornM, -0.32, 1.36, s * 0.86, g); h2.rotation.set(s * -1.5, 0, 0.6);
     }
     mesh(geo.cyl(0.4, 0.46, 0.3, 6), gd, 0, 1.2, 0, g);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; mesh(geo.cone(0.09, 0.32, 4), gd, Math.cos(a) * 0.4, 1.47, Math.sin(a) * 0.4, g); }
