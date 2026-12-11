@@ -12,7 +12,7 @@ export function makeFilm({ scene, camera, staticSet }) {
     for (const o of objs) o.traverse((m) => {
       if (!m.visible) return;
       const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
-      if (m.isSprite || m.isPoints || m.isLine || (mats.length && mats.every((x) => !x.visible || (x.transparent && x.opacity < 0.03)))) { m.visible = false; hidden.push(m); }
+      if (m.userData.xray || m.isSprite || m.isPoints || m.isLine || (mats.length && mats.every((x) => !x.visible || (x.transparent && x.opacity < 0.03)))) { m.visible = false; hidden.push(m); }
     });
     const buf = await exp.parseAsync(objs, { binary: true, onlyVisible: true });
     for (const m of hidden) m.visible = true;

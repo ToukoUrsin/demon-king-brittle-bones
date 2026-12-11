@@ -4,3 +4,5 @@ dist/
 .DS_Store
 capture/out/
 release/
+capture/film/
+capture/previz/

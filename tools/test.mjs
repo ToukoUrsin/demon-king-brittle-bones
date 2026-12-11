@@ -24,7 +24,7 @@ const seed = process.argv[3] || '7';
 await page.goto('http://localhost:4321/?debug&film&seed=' + seed);
 await page.waitForFunction(() => window.__dk, null, { timeout: 30000 });
 const ev = (f, a) => page.evaluate(f, a);
-const shot = async (n) => { await page.screenshot({ path: path.join(out, n + '.png') }); };
+const shot = async (n) => { for (let k = 0; k < 4; k++) { try { await page.screenshot({ path: path.join(out, n + '.png'), timeout: 20000 }); return; } catch (e) { logs.push('SHOT RETRY ' + n + ' ' + k); await ev(() => window.__dk.advance(0.0001, 10000)).catch(() => {}); await new Promise((r) => setTimeout(r, 800)); } } logs.push('SHOT FAILED ' + n); };
 await ev(() => window.__dk.manual(true));
 if (mode === 'shots') {
   await ev(() => window.__dk.advance(1.0, 12)); await shot('01_title');
@@ -56,6 +56,9 @@ if (mode === 'script') {
     if (st[0] === 'eval') { const r = await ev((c) => { try { return String((0, eval)(c)); } catch (e) { return 'ERR ' + e.message; } }, st[1]); if (r && r !== 'undefined') logs.push('EVAL ' + r); }
     else if (st[0] === 'adv') await ev(([s, f]) => window.__dk.advance(s, f), [st[1], st[2] || 12]);
     else if (st[0] === 'shot') await shot(st[1]);
+    else if (st[0] === 'mouse') { const [, act, x, y, btn] = st; await page.mouse.move(x, y); if (act === 'down') await page.mouse.down({ button: btn || 'left' }); else if (act === 'up') await page.mouse.up({ button: btn || 'left' }); }
+    else if (st[0] === 'sleep') await new Promise((r) => setTimeout(r, st[1]));
+    else if (st[0] === 'wav') { const b = await ev(([e, d]) => window.__dk.renderAudio(e, d, true), [st[2], st[3]]); fs.writeFileSync(path.join(out, st[1] + '.wav'), Buffer.from(b, 'base64')); logs.push('WAV ' + st[1]); }
     else if (st[0] === 'glb') { const b = await ev((w) => window.__dk.glb(w), st[2] || 'dynamic'); fs.writeFileSync(path.join(out, st[1] + '.glb'), Buffer.from(b, 'base64')); const info = await ev(() => window.__dk.snapInfo()); fs.writeFileSync(path.join(out, st[1] + '.json'), JSON.stringify(info)); }
   }
   logs.push('STATE ' + JSON.stringify(await ev(() => window.__dk.state())));

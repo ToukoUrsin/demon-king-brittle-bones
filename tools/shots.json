@@ -1,10 +1,10 @@
 {
  "fps": 24,
  "vp": [
-  960,
-  540
+  1920,
+  1080
  ],
- "export": "png",
+ "export": "glb",
  "shots": [
   {
    "id": "S01",
@@ -959,6 +959,87 @@
      ],
      "fov": 36
     }
+   ]
+  },
+  {
+   "id": "S08a",
+   "seed": 7,
+   "frames": 216,
+   "export": "png",
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.round(2); 'ok'"
+    ],
+    [
+     "adv",
+     4,
+     24
+    ],
+    [
+     "eval",
+     "__dk.autoplay(0.9); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ]
+   ]
+  },
+  {
+   "id": "S08b",
+   "seed": 21,
+   "frames": 216,
+   "export": "png",
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.round(2); 'ok'"
+    ],
+    [
+     "adv",
+     4,
+     24
+    ],
+    [
+     "eval",
+     "__dk.autoplay(0.9); 'ok'"
+    ],
+    [
+     "adv",
+     11,
+     24
+    ]
+   ]
+  },
+  {
+   "id": "S08c",
+   "seed": 33,
+   "frames": 216,
+   "export": "png",
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.round(2); 'ok'"
+    ],
+    [
+     "adv",
+     4,
+     24
+    ],
+    [
+     "eval",
+     "__dk.autoplay(0.9); 'ok'"
+    ],
+    [
+     "adv",
+     16,
+     24
+    ]
    ]
   }
  ]
