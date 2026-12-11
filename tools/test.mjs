@@ -27,25 +27,25 @@ const ev = (f, a) => page.evaluate(f, a);
 const shot = async (n) => { await page.screenshot({ path: path.join(out, n + '.png') }); };
 await ev(() => window.__dk.manual(true));
 if (mode === 'shots') {
-  await ev(() => window.__dk.advance(1.0)); await shot('01_title');
-  await ev(() => window.__dk.start('normal')); await ev(() => window.__dk.advance(2.5)); await shot('02_enter');
-  await ev(() => window.__dk.advance(2.5)); await shot('03_whisper');
-  await ev(() => { window.__dk.whisper(1); }); await ev(() => window.__dk.advance(0.5)); await shot('04_swing');
-  await ev(() => window.__dk.advance(1.2));
+  await ev(() => window.__dk.advance(1.0, 12)); await shot('01_title');
+  await ev(() => window.__dk.start('normal')); await ev(() => window.__dk.advance(2.5, 12)); await shot('02_enter');
+  await ev(() => window.__dk.advance(2.5, 12)); await shot('03_whisper');
+  await ev(() => { window.__dk.whisper(1); }); await ev(() => window.__dk.advance(0.5, 12)); await shot('04_swing');
+  await ev(() => window.__dk.advance(1.2, 12));
   // move the imp next to the king and glue
   await ev(() => { const d = window.__dk; d.IS.x = -0.6; d.IS.z = 1.2; d.crack('armR', 1.2); });
-  await ev(() => window.__dk.advance(0.4)); await shot('05_glue_ring');
-  await ev(() => { window.__dk.S.ringPhase = 0.82; window.__dk.actionPress(); }); await ev(() => window.__dk.advance(0.15)); await shot('06_glue_hit');
-  await ev(() => window.__dk.snap('armR')); await ev(() => window.__dk.advance(0.25)); await shot('07_snap');
-  await ev(() => window.__dk.advance(0.5)); await shot('08_flying');
-  await ev(() => { const f = window.__dk.flyers[0]; if (f) { window.__dk.IS.x = f.land.x; window.__dk.IS.z = f.land.z; } }); await ev(() => window.__dk.advance(1.5)); await shot('09_caught');
-  await ev(() => { const d = window.__dk; d.IS.x = -0.6; d.IS.z = 1.2; d.actionPress(); }); await ev(() => window.__dk.advance(0.3)); await shot('10_pop');
-  await ev(() => { const d = window.__dk; d.snap('legL'); }); await ev(() => window.__dk.advance(3)); await shot('11_shatter');
-  await ev(() => { const d = window.__dk; d.look(); }); await ev(() => window.__dk.advance(1.3)); await shot('12_look_exposed');
-  await ev(() => { const d = window.__dk; d.IS.x = d.H.cover.x; d.IS.z = d.H.cover.z; }); await ev(() => window.__dk.advance(0.5)); await shot('13_look_blocked');
-  await ev(() => window.__dk.round(5)); await ev(() => window.__dk.advance(5)); await shot('14_round5');
-  await ev(() => window.__dk.autoplay(1)); await ev(() => window.__dk.advance(8)); await shot('15_auto');
-  await ev(() => window.__dk.advance(8)); await shot('16_auto2');
+  await ev(() => window.__dk.advance(0.4, 12)); await shot('05_glue_ring');
+  await ev(() => { window.__dk.S.ringPhase = 0.82; window.__dk.actionPress(); }); await ev(() => window.__dk.advance(0.15, 12)); await shot('06_glue_hit');
+  await ev(() => window.__dk.snap('armR')); await ev(() => window.__dk.advance(0.25, 12)); await shot('07_snap');
+  await ev(() => window.__dk.advance(0.5, 12)); await shot('08_flying');
+  await ev(() => { const f = window.__dk.flyers[0]; if (f) { window.__dk.IS.x = f.land.x; window.__dk.IS.z = f.land.z; } }); await ev(() => window.__dk.advance(1.5, 12)); await shot('09_caught');
+  await ev(() => { const d = window.__dk; d.IS.x = -0.6; d.IS.z = 1.2; d.actionPress(); }); await ev(() => window.__dk.advance(0.3, 12)); await shot('10_pop');
+  await ev(() => { const d = window.__dk; d.snap('legL'); }); await ev(() => window.__dk.advance(3, 12)); await shot('11_shatter');
+  await ev(() => { const d = window.__dk; d.look(); }); await ev(() => window.__dk.advance(1.3, 12)); await shot('12_look_exposed');
+  await ev(() => { const d = window.__dk; d.IS.x = d.H.cover.x; d.IS.z = d.H.cover.z; }); await ev(() => window.__dk.advance(0.5, 12)); await shot('13_look_blocked');
+  await ev(() => window.__dk.round(5)); await ev(() => window.__dk.advance(5, 12)); await shot('14_round5');
+  await ev(() => window.__dk.autoplay(1)); await ev(() => window.__dk.advance(8, 12)); await shot('15_auto');
+  
   const st = await ev(() => window.__dk.state()); logs.push('STATE ' + JSON.stringify(st));
 }
 if (mode === 'balance') {

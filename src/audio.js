@@ -13,6 +13,35 @@ export function audioInit() {
   }
   if (AC && AC.state === 'suspended') AC.resume();
 }
+// ---- voices (Kokoro lines made at build time, see tools/voices.mjs) ----
+let voBus = null, voIndex = null; const voBuf = {}, voPlaying = {};
+export async function voiceInit() {
+  if (!AC || voIndex) return;
+  voBus = AC.createGain(); voBus.gain.value = 1.0; voBus.connect(master);
+  try { voIndex = await (await fetch('./vo/index.json')).json(); } catch (e) { voIndex = {}; return; }
+  // warm the cache in the background, a few at a time
+  const files = Object.values(voIndex); let i = 0;
+  const next = async () => { while (i < files.length) { const f = files[i++]; await loadVo(f); } };
+  next(); next(); next();
+}
+async function loadVo(f) {
+  if (voBuf[f] !== undefined) return voBuf[f];
+  voBuf[f] = null;
+  try { const ab = await (await fetch('./vo/' + f)).arrayBuffer(); voBuf[f] = await new Promise((res, rej) => AC.decodeAudioData(ab, res, rej)); } catch (e) { voBuf[f] = false; }
+  return voBuf[f];
+}
+export function voice(who, text) {
+  if (!AC || muted || !voIndex) return 0;
+  const f = voIndex[who + '|' + text]; if (!f) return 0;
+  const b = voBuf[f];
+  if (!b) { if (b === undefined) loadVo(f); return 0; }
+  if (voPlaying[who]) { try { voPlaying[who].stop(); } catch (e) {} }
+  const s = AC.createBufferSource(); s.buffer = b; s.connect(voBus); s.start();
+  voPlaying[who] = s; s.onended = () => { if (voPlaying[who] === s) voPlaying[who] = null; };
+  // duck the music under speech
+  if (musBus) { const t = AC.currentTime; musBus.gain.cancelScheduledValues(t); musBus.gain.setTargetAtTime(0.14, t, 0.05); musBus.gain.setTargetAtTime(0.32, t + b.duration, 0.3); }
+  return b.duration;
+}
 export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; }
 export function isMuted() { return muted; }
 export function audioTime() { return AC ? AC.currentTime : 0; }

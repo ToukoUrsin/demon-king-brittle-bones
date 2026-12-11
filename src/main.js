@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { M, B, geo, mesh, buildArena, buildCauldron, buildChest, buildKing, buildHero, buildImp, buildSquire, buildBard, shardGeo, shardMat, COL } from './models.js';
-import { audioInit, sfx, musicStart, musicStop, musicTick, setIntensity, setMuted, isMuted } from './audio.js';
+import { audioInit, voiceInit, voice, sfx, musicStart, musicStop, musicTick, setIntensity, setMuted, isMuted } from './audio.js';
 import { DIFFS, roundDef, ATTACKS, CARDS, LINES, pick as pickR } from './content.js';
 
 const params = new URLSearchParams(location.search);
@@ -70,6 +70,21 @@ const gazeMat = B(0xfff36a, { transparent: true, opacity: 0.0, depthWrite: false
 const gaze = new THREE.Mesh(new THREE.ConeGeometry(1.4, 1, 20, 1, true), gazeMat); scene.add(gaze);
 // glue beam
 const beam = new THREE.Mesh(geo.cyl(0.07, 0.07, 1, 6), B(0x9dff8a, { transparent: true, opacity: 0.9 })); beam.visible = false; scene.add(beam);
+// shockwaves (stomp) and roar rings
+const waves = [];
+function wave(x, z, color, maxR = 4, life = 0.6, y = 0.06, vertical = false, dir = null) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 40), B(color, { transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+  if (!vertical) m.rotation.x = -Math.PI / 2; else { m.rotation.y = Math.PI / 2; }
+  m.position.set(x, y, z); scene.add(m); waves.push({ m, t: 0, life, maxR, dir });
+}
+function updateWaves(dt) {
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i]; w.t += dt; const k = w.t / w.life;
+    w.m.scale.setScalar(0.3 + k * w.maxR); w.m.material.opacity = 0.9 * (1 - k);
+    if (w.dir) w.m.position.x += w.dir * dt * 6;
+    if (k >= 1) { scene.remove(w.m); w.m.geometry.dispose(); waves.splice(i, 1); }
+  }
+}
 // landing markers pool
 function makeMarker() {
   const g = new THREE.Group();
@@ -98,7 +113,8 @@ function say(who, text, dur) {
   let b = bubbles[who];
   if (!b) { const el = document.createElement('div'); el.className = 'bubble ' + who; worldEl.appendChild(el); b = bubbles[who] = { el, until: 0 }; }
   b.el.textContent = text;
-  b.until = S.rt + (dur || clamp(1.6 + text.length * 0.055, 2.2, 4.5));
+  const vd = voice(who, text);
+  b.until = S.rt + Math.max(vd + 0.6, dur || clamp(1.6 + text.length * 0.055, 2.2, 4.5));
   b.el.style.opacity = 1;
 }
 function floatText(text, wp, color = '#fff', size = 52) {
@@ -317,6 +333,7 @@ function resolveAttack() {
   const a = KS.attack; let dmg = a.dmg * S.mods.kingDmg;
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
+    for (let i = 0; i < 3; i++) later(i * 0.08, () => wave(KX + 1.0, KZ, 0xffe14a, 1.6, 0.7, 4.3 + K.body.position.y, true, 1));
     crackPart(PART.head, 0.85 * kc, 'self');
     S.shake = Math.max(S.shake, 0.25);
     stunHero(1.5 * S.mods.earT);
@@ -328,12 +345,12 @@ function resolveAttack() {
     if (arm === PART.armL) dmg *= 0.6;
     KS.forceSnap = false;
   } else if (a.key === 'stomp') {
-    sfx.stomp(); S.shake = Math.max(S.shake, 0.6);
+    sfx.stomp(); S.shake = Math.max(S.shake, 0.6); wave(KX + 0.6, KZ + 0.4, 0xffd23a, 6, 0.55); wave(KX + 0.6, KZ + 0.4, 0xffffff, 4, 0.4);
     crackPart(PART.legR, 0.6 * kc, 'self'); crackPart(PART.legL, 0.6 * kc, 'self');
     for (const f of flyers) f.p.vel.y += 1.5;
   }
   if (H.ai === 'enter' || H.ai === 'flee') return;
-  H.hp -= dmg; H.flash = 1; sfx.hit();
+  H.hp -= dmg; H.flash = 1; sfx.hit(); slowmo(0.07, 0.05);
   floatText('-' + Math.round(dmg), new THREE.Vector3(H.x, 3.2, H.z), '#ff6a6a', 40);
   if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
   H.x = Math.min(H.x + 0.35, 3.4);
@@ -760,11 +777,12 @@ function setupRound() {
   S.sus = Math.max(0, S.sus * 0.35);
   S.mode = 'fight'; S.modeT = 0;
   $('heroName').textContent = 'ROUND ' + S.round + ' · SIR BRANNOC ' + d.title.toUpperCase();
-  later(0.4, () => say('hero', d.intro, 3.2));
-  later(1.6, () => say('king', d.king, 3));
-  if (S.round === 3) later(2.6, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
-  if (S.round === 5) later(2.6, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
+  later(1.7, () => say('hero', d.intro, 3.2));
+  later(3.0, () => say('king', d.king, 3));
+  if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
+  if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
   if (S.round > 1) clearHint();
+  banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title);
   updateTray(true);
 }
 function startRun(diffKey) {
@@ -774,12 +792,12 @@ function startRun(diffKey) {
   S.tut = S.firstRun ? {} : { whisperHint: true, whispered: 1, glueHint: true, glued: true, catchHint: true, caught: true, lookHint: true, firstSnap: true, forced: true, popped: true, lowGlue: true, shatter: false, spareHint: false };
   S.firstRun = false; S.loseReason = '';
   closeOverlay(); $('hud').classList.remove('hidden');
-  audioInit(); musicStart();
+  audioInit(); voiceInit(); musicStart();
   setupRound();
 }
 function winRound() {
   S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
-  sfx.win(); flash(0.35, '#ffd23a');
+  sfx.win(); flash(0.35, '#ffd23a'); banner('ROUND WON!', pick(['The hero flees!', 'He suspects nothing!', 'Still in one piece!']));
   say('hero', pick(LINES.heroFlee), 2.6);
   later(0.8, () => say('king', pick(LINES.kingWin), 3));
   for (const f of flyers) f.marker.visible = false;
@@ -803,6 +821,11 @@ function saveBest() {
 }
 function bestFor(k) { try { return +(localStorage.getItem('dkbb_best_' + k) || 0); } catch (e) { return 0; } }
 
+// ---------- banner ----------
+function banner(big, small) {
+  const el = document.createElement('div'); el.className = 'banner'; el.innerHTML = '<div class="b1">' + big + '</div><div class="b2">' + small + '</div>';
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2000);
+}
 // ---------- overlays ----------
 const ov = $('overlay');
 function closeOverlay() { ov.innerHTML = ''; }
@@ -1004,7 +1027,7 @@ function updateCamera(dt, rdt) {
 
 // ---------- input ----------
 addEventListener('keydown', (e) => {
-  audioInit();
+  audioInit(); voiceInit();
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   if (e.repeat && e.code === 'Space') return;
   keys.add(e.code);
@@ -1031,7 +1054,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); if (S.mode === 'fight' && !paused && !FILM && !bot.on) togglePause(); });
-addEventListener('pointerdown', () => audioInit());
+addEventListener('pointerdown', () => { audioInit(); voiceInit(); });
 $('muteBtn').onclick = () => { audioInit(); setMuted(!isMuted()); $('muteBtn').textContent = isMuted() ? '\u{1F507}' : '\u{1F50A}'; };
 $('pauseBtn').onclick = () => togglePause();
 
@@ -1105,7 +1128,7 @@ function simStep(dt) {
     if (S.mode === 'fight') { botAct(dt); updateKing(dt); updateSidekicks(dt); }
     updateHero(dt); updateImp(dt); updateFlyers(dt);
   }
-  updateShards(dt);
+  updateShards(dt); updateWaves(dt);
 }
 function frame(rdt) {
   S.rt += rdt;
