@@ -430,7 +430,9 @@ function resolveAttack() {
   if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
-  if (H.hp <= 0 && S.round === 1 && !S.endless && parts.some((p) => p.state !== 'on')) {
+  // round 1 teaches the pop: a bone in the air or in your hands must go back in first (never for long, never for a shattered one)
+  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 12 && !parts.some((p) => p.state === 'shattered') && parts.some((p) => p.state !== 'on')) {
+    if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
     H.hp = 1;
     if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
   }
@@ -943,7 +945,7 @@ function heroLearns() {
 function winRound() {
   if (S.mode !== 'fight') return;
   clearHint(); clearTalk(); S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
-  sfx.win(); flash(0.35, '#ffd23a'); banner('ROUND WON!', pick(['The hero flees!', 'He suspects nothing!', 'Still in one piece!']));
+  sfx.win(); flash(0.35, '#ffd23a'); banner('ROUND WON!', parts.some((p) => p.state !== 'on') ? 'He ran before he could count the bones.' : pick(['The hero flees!', 'He suspects nothing!', 'Still in one piece!']));
   later(1.5, () => say('hero', pick(LINES.heroFlee), 2.0));
   later(2.1, () => say('king', pick(LINES.kingWin), 2.4));
   // bones still in the air when the hero flees: the Royal Infirmary collects them (no spare used)
