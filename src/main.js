@@ -66,7 +66,7 @@ const rim = new THREE.DirectionalLight(0xb08aff, 0.8); rim.position.set(-6, 5, -
 const arena = buildArena(scene); arenaRef = arena;
 const KX = -2.4, KZ = 0;
 const CAUL = new THREE.Vector3(-6.0, 0, 3.2), CHEST = new THREE.Vector3(-6.9, 0, 0.2);
-const BOUNDS = { x0: -8.3, x1: 6.9, z0: -2.7, z1: 4.4 };
+const BOUNDS = { x0: -8.3, x1: 6.9, z0: -2.7, z1: 4.0 };
 const cauldron = buildCauldron(scene, CAUL.x, CAUL.z);
 const chest = buildChest(scene, CHEST.x, CHEST.z);
 const STATIC = new Set(scene.children); // the room itself (film snapshots export it once)
@@ -154,7 +154,7 @@ const floatsLive = [];
 function floatText(text, wp, color = '#fff', size = 52) {
   let [x, y] = scr(wp); const d = document.createElement('div'); d.className = 'float'; d.textContent = text;
   // never stack on a word that is still on screen
-  const now = S.rt; for (let i = floatsLive.length - 1; i >= 0; i--) if (now - floatsLive[i].t > 1.0) floatsLive.splice(i, 1);
+  const now = S.rt; for (let i = floatsLive.length - 1; i >= 0; i--) if (now - floatsLive[i].t > 1.2) floatsLive.splice(i, 1);
   const hw = text.length * size * 0.33;
   for (let i = floatsLive.length - 1; i >= 0; i--) { const f = floatsLive[i]; if (Math.abs(f.x - x) < f.hw + hw && Math.abs(f.y - y) < (f.s + size) * 0.6) { f.el.remove(); floatsLive.splice(i, 1); } }
   for (const b of Object.values(bubbles)) { if (b.until <= S.rt || b.el.style.display === 'none') continue; const r = b.el.getBoundingClientRect(); if (r.width && Math.abs(r.left + r.width / 2 - x) < r.width / 2 + hw && y > r.top - size * 0.6 && y < r.bottom + size * 0.6) { if (size < 40) return; y = r.bottom + size * 0.65; } }
@@ -217,6 +217,7 @@ function shieldBash() {
   p.cracks = Math.max(p.cracks, S.mods.maxC); crackPart(p, 0.01, 'hero');
   if (!S.tut.bashHint) { S.tut.bashHint = true; hint('<b>Shield bash!</b> A bone flew off: catch it at the red X, then pop it back in.', 4, 'bash', true); }
 }
+function kingWhole() { let s = 0; for (const p of parts) s += p.state === 'on' ? 1 - 0.6 * clamp(p.cracks / S.mods.maxC, 0, 1) : 0; return s / parts.length; }
 function attachedParts() { return parts.filter((p) => p.state === 'on'); }
 function missingParts() { return parts.filter((p) => p.state !== 'on'); }
 function partMid(p) { const v = new THREE.Vector3(); const off = p.name === 'head' ? [0.15, 0.6, 0] : p.name.startsWith('arm') ? [0, -1.1, 0] : [0, -0.5, 0]; v.set(...off); return p.g.localToWorld(v); }
@@ -405,6 +406,9 @@ function resolveAttack() {
   const sp = spareOf(a); if (sp) dmg *= SPARE_FX[sp].dmg;
   if (S.learn.guard === a.key) { dmg *= 0.5; later(0.25, () => floatText('SHIELDED!', new THREE.Vector3(H.x, 3.9, H.z), '#9fd0ff', 36)); }
   if (KS.self) { dmg *= 0.5; floatText('SLOPPY!', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#ffb36a', 30); }
+  // a King in one piece hits hard; a missing or badly cracked bone makes him weak (protecting him is how you win)
+  const whole = kingWhole(); dmg *= 0.3 + 0.7 * whole;
+  if (whole < 0.75 && !KS.self) { floatText('WEAK HIT', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#c8b8ff', 28); if (!S.tut.weakHint && S.round >= 2) { S.tut.weakHint = true; hint('A broken King hits <b>weakly</b>. Glue his cracks and pop his bones back in to hit hard.', 4, 'weak'); } }
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
     for (let i = 0; i < 3; i++) later(i * 0.08, () => wave(KX + 1.0, KZ, 0xffe14a, 1.6, 0.7, 4.3 + K.body.position.y, true, 1));
@@ -908,7 +912,7 @@ function setupRound(retry) {
   S.sus = Math.min(12, Math.max(0, S.sus * 0.15));
   const noSpare = S.spares < 1 && S.round > 1; if (noSpare) S.spares = 1;
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
-  $('heroName').textContent = 'ROUND ' + S.round + ' · SIR BRANNOC ' + d.title.toUpperCase();
+  $('heroName').innerHTML = 'ROUND ' + S.round + ' · <span class="hn">SIR BRANNOC </span>' + d.title.toUpperCase();
   later(2.1, () => say('hero', (S.startAt > 1 && /^Five times/.test(d.intro)) ? "I'm BACK. I've been doing push-ups." : d.intro, 3.2));
   later(3.5, () => say('king', d.king, 3));
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
@@ -1002,7 +1006,7 @@ function showTitle() {
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
     (IS_TOUCH ? '<p class="keys">stick: run · cards: whisper his attack · GLUE/POP button: glue and pop · DASH</p>' : '<p class="keys"><b>WASD</b> run · <b>1 2 3</b> whisper his attack · <b>SPACE</b> glue and pop · <b>SHIFT</b> dash</p>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
-    (IS_TOUCH ? '<div class="go" style="color:#ffd23a">TAP HERE TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
+    (IS_TOUCH ? '<div class="go gobtn">TAP HERE TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
   ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); titleSel = el.dataset.k; showTitle(); }));
   const go = ov.querySelector('.go'); if (go) go.onclick = () => { audioInit(); startRun(titleSel || 'normal', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
@@ -1134,7 +1138,7 @@ function updateHud() {
   { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
   $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
   $('gluePanel').classList.toggle('empty', S.glue < 10);
-  if (S.mode === 'fight' && S.glue < 11 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 8) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
+  if (S.mode === 'fight' && S.glue < 11 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 20) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
   let sp = ''; for (let i = 0; i < Math.min(S.spares, 9); i++) sp += '<i class="bn"></i>'; if (S.spares > 9) sp += ' +' + (S.spares - 9);
   if (!S.spares) sp = '<b>NONE</b>';
   $('spares').innerHTML = sp;
@@ -1381,7 +1385,7 @@ function frame(rdt) {
   S.rt += rdt;
   if (S.slowLeft > 0) { S.slowLeft -= rdt; if (S.slowLeft <= 0) S.timeScale = 1; }
   const dt = rdt * S.timeScale;
-  const sideways = IS_TOUCH && innerHeight > innerWidth && innerWidth < 700; // the rotate card covers the game
+  const sideways = innerHeight > innerWidth && innerWidth < (IS_TOUCH ? 700 : 600); // the rotate card covers the game
   if (!paused && !sideways) {
     acc += dt; let n = 0;
     while (acc >= STEP && n < 24) { simStep(STEP); acc -= STEP; n++; }
