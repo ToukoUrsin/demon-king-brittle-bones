@@ -329,6 +329,8 @@ function addSus(v, why) {
   if (S.mode !== 'fight') return;
   if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.85 : 1);
   S.sus = clamp(S.sus + v, 0, 100);
+  // round 1: while you are still learning (first 40 s, nothing caught or popped yet) the hero cannot quite put it together
+  if (S.round === 1 && S.t - (S.roundStartT || 0) < 40 && !(S.stats.catches - (S.stats0?.catches || 0)) && !(S.stats.pops - (S.stats0?.pops || 0))) S.sus = Math.min(S.sus, 80);
   if (S.sus >= 100) lose('sus');
 }
 
@@ -389,7 +391,10 @@ function resolveAttack() {
     if (sp) { H.burn = 2.5; floatText('HOT HOT HOT!', new THREE.Vector3(H.x, 4.4, H.z), '#ffb000', 34); later(0.6, () => say('hero', 'MY HAIR!', 1.4)); }
   } else if (a.key === 'stomp') {
     sfx.stomp(); S.shake = Math.max(S.shake, 0.6); wave(KX + 0.6, KZ + 0.4, 0xffd23a, 6, 0.55); wave(KX + 0.6, KZ + 0.4, 0xffffff, 4, 0.4);
-    crackPart(PART.legR, 0.6 * kc, 'self'); crackPart(PART.legL, 0.6 * kc, 'self');
+    // two legs flying to two far X marks cannot both be caught: one stomp snaps at most one leg
+    const lr = PART.legR, ll = PART.legL, lim = S.mods.maxC - 0.05;
+    crackPart(lr, 0.6 * kc, 'self');
+    if (lr.state !== 'on' && ll.state === 'on') ll.cracks = Math.min(lim, ll.cracks + 0.6 * kc); else crackPart(ll, 0.6 * kc, 'self');
     for (const f of flyers) f.p.vel.y += 1.5;
     if (sp) { wave(KX + 0.6, KZ + 0.4, 0xb07a3a, 8, 0.7); floatText('CREAK... BOOM!', new THREE.Vector3(H.x, 4.4, H.z), '#e0b070', 34); }
   }
@@ -541,7 +546,7 @@ function updateHero(dt) {
   if (h.ai === 'idle') {
     h.x = damp(h.x, home, 4, dt);
     h.atkT -= dt; h.lookT -= dt;
-    if (h.lookT <= 0) { h.lookT = rand(...d.look) * (BDS.verseT > 0 ? 0.6 : 1); startLook(false); }
+    if (h.lookT <= 0) { h.lookT = rand(...d.look) * (BDS.verseT > 0 ? 0.6 : 1) * (S.learn.soon ? 0.85 : 1); startLook(false); }
     else if (h.atkT <= 0) {
       h.atkT = d.atk * S.diff.heroAtk * rand(0.85, 1.15);
       const at = attachedParts(); if (!at.length) return;
@@ -662,7 +667,7 @@ function actionPress() {
     let q;
     if (d < 0.07) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp, '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
     else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp, '#c8ffb8', 36); addGlueBlob(p); }
-    else { q = 0; S.stats.splats++; S.glue += 6; floatText('OFF BEAT', wp, '#88aa66', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
+    else { q = 0; S.stats.splats++; S.glue += 6; floatText('OFF BEAT', wp, '#88aa66', 30); addSus(1.5, 'splat'); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
     S.ringPhase = 0; S.beamT = 0.18;
     S.tut.glued = true; clearHint('glue1');
@@ -850,8 +855,8 @@ function setupRound(retry) {
   for (const p of parts) { if (p.state !== 'on') { attachPart(p, true); p.cracks = 0; } else p.cracks = Math.max(0, p.cracks - 1); }
   S.carry = []; IS.x = KX - 1.8; IS.z = 1.9; IS.vx = IS.vz = 0;
   if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.6);
-  S.sus = Math.max(0, S.sus * 0.35);
-  S.mode = 'fight'; S.modeT = 0;
+  S.sus = Math.min(12, Math.max(0, S.sus * 0.15));
+  S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
   $('heroName').textContent = 'ROUND ' + S.round + ' · SIR BRANNOC ' + d.title.toUpperCase();
   later(2.1, () => say('hero', d.intro, 3.2));
   later(3.5, () => say('king', d.king, 3));
@@ -883,15 +888,17 @@ function startRun(diffKey, startAt = 1) {
 function heroLearns() {
   const s = S.stats, z = S.stats0 || {}; const d = (k) => (s[k] || 0) - (z[k] || 0);
   const opts = [
-    ['peek', d('blocks'), 2, (n) => 'your cape blocked his look ' + n + ' times, so now he peeks twice.'],
-    ['far', d('catches'), 2, (n) => 'you caught ' + n + ' bones, so now he hits harder and bones fly farther.'],
-    ['offbeat', d('perfects'), 3, (n) => 'you landed ' + n + ' perfect glue dabs, so now he hums off-beat and the glue beat is faster.'],
-    ['duck', d('bonks'), 2, (n) => 'you bonked his friends ' + n + ' times, so now his squire ducks faster.'],
+    ['soon', d('pops'), 2, (n) => 'you popped ' + n + (n === 1 ? ' bone' : ' bones') + ' back in, so now he looks again sooner.'],
+    ['peek', d('blocks'), 1, (n) => 'your cape blocked his look ' + (n === 1 ? 'once' : n + ' times') + ', so now he peeks twice.'],
+    ['far', d('catches'), 1, (n) => 'you caught ' + (n === 1 ? 'a bone' : n + ' bones') + ', so now he hits harder and bones fly farther.'],
+    ['offbeat', d('perfects'), 2, (n) => 'you landed ' + n + ' perfect glue dabs, so now he hums off-beat and the glue beat is faster.'],
+    ['duck', d('bonks'), 1, (n) => 'you bonked his friends ' + n + ' times, so now his squire ducks faster.'],
   ].filter((o) => !S.learn[o[0]] && o[1] >= o[2]).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
-  if (!opts.length) return '';
+  if (!opts.length) return pick(['nothing he can use. He wrote it all down anyway.', 'nothing new. He blames his helmet.', 'nothing. He is very annoyed about it.']);
   S.learn[opts[0][0]] = true; return opts[0][3](opts[0][1]);
 }
 function winRound() {
+  if (S.mode !== 'fight') return;
   clearHint(); S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
   sfx.win(); flash(0.35, '#ffd23a'); banner('ROUND WON!', pick(['The hero flees!', 'He suspects nothing!', 'Still in one piece!']));
   later(1.5, () => say('hero', pick(LINES.heroFlee), 2.0));
@@ -989,7 +996,7 @@ function showLose() {
 function showVictory() {
   S.mode = 'victory'; musicStop(); sfx.win(); ovShownAt = S.rt;
   ov.innerHTML = '<div class="card0"><h1>LONG LIVE THE KING!</h1><p>Sir Brannoc hangs up his sword and opens a bakery.<br>The Demon King never found out how close it was. <i>You</i> know.</p>' + statsHtml() +
-    '<p class="sub">Difficulty: ' + S.diff.name + '</p><div><span class="btn" id="bEndless">ENTER · KEEP GOING (ENDLESS)</span><span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
+    '<p class="sub">Difficulty: ' + S.diff.name + '</p><div><span class="btn" id="bEndless">SPACE · KEEP GOING (ENDLESS)</span><span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
   $('bEndless').onclick = () => { if (ovReady()) goEndless(); }; $('bMenu').onclick = () => { if (ovReady()) showTitle(); };
 }
 function goEndless() { S.endless = true; showCards(); }
@@ -1194,8 +1201,8 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (m === 'cards') { if (S.rt - ovShownAt < 0.9) return; const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (i >= 0) chooseCard(i % 3); return; }
-  if (m === 'lose' && ov.innerHTML) { if (!ovReady()) return; if (e.code === 'KeyR' || e.code === 'Enter') retryRound(); else if (e.code === 'KeyN') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
-  if (m === 'victory') { if (!ovReady()) return; if (e.code === 'Enter') goEndless(); else if (e.code === 'Escape') showTitle(); }
+  if (m === 'lose' && ov.innerHTML) { if (!ovReady()) return; if (e.code === 'KeyR' || e.code === 'Enter' || e.code === 'Space') retryRound(); else if (e.code === 'KeyN') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
+  if (m === 'victory') { if (!ovReady()) return; if (e.code === 'Enter' || e.code === 'Space') goEndless(); else if (e.code === 'Escape') showTitle(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); if (S.mode === 'fight' && !paused && !FILM && !bot.on) togglePause(); });
