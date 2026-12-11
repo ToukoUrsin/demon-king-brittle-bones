@@ -1115,6 +1115,80 @@
      "js": "__dk.crack('legL', 1.6); 'crack'"
     }
    ]
+  },
+  {
+   "id": "S08a6",
+   "seed": 7,
+   "frames": 216,
+   "export": "png",
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.round(2); Object.assign(__dk.S.tut,{whisperHint:true,whispered:1,glueHint:true,glued:true,catchHint:true,caught:true,lookHint:true,firstSnap:true,forced:true,popped:true,lowGlue:true,shatter:true,spareHint:true,selfHint:true,beatHint:true}); 'ok'"
+    ],
+    [
+     "adv",
+     4,
+     24
+    ],
+    [
+     "eval",
+     "__dk.autoplay(0.9); 'ok'"
+    ],
+    [
+     "adv",
+     6,
+     24
+    ]
+   ],
+   "vp": [
+    1280,
+    720
+   ],
+   "dpr": 1.5
+  },
+  {
+   "id": "S08e6",
+   "seed": 33,
+   "frames": 264,
+   "export": "png",
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.round(2); Object.assign(__dk.S.tut,{whisperHint:true,whispered:1,glueHint:true,glued:true,catchHint:true,caught:true,lookHint:true,firstSnap:true,forced:true,popped:true,lowGlue:true,shatter:true,spareHint:true,selfHint:true,beatHint:true}); 'ok'"
+    ],
+    [
+     "adv",
+     4,
+     24
+    ],
+    [
+     "eval",
+     "__dk.autoplay(0.9); 'ok'"
+    ],
+    [
+     "adv",
+     2,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 36,
+     "js": "__dk.crack('armR', 0.3); __dk.snap('armR'); 'snap'"
+    },
+    {
+     "f": 150,
+     "js": "__dk.crack('legL', 1.6); 'crack'"
+    }
+   ],
+   "vp": [
+    1280,
+    720
+   ],
+   "dpr": 1.5
   }
  ]
 }
