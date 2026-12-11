@@ -81,7 +81,12 @@ export function buildArena(scene) {
   // the door the hero comes through
   const door = new THREE.Group(); door.position.set(9.4, 0, 0.2); scene.add(door);
   mesh(geo.box(0.5, 4.8, 3.4), M(0x2a1748), 0, 2.4, 0, door);
-  mesh(geo.box(0.3, 4.0, 2.4), M(0x0e0618), -0.15, 2.0, 0, door, true);
+  // a heavy wooden door with iron bands, in a gold frame
+  for (let i = -1; i <= 1; i++) mesh(geo.box(0.14, 4.0, 0.78), M(i === 0 ? 0x7a4a26 : 0x6b3f22), -0.3, 2.0, i * 0.8, door, true);
+  for (const y of [0.7, 2.0, 3.3]) mesh(geo.box(0.06, 0.2, 2.45), M(0x3a3444, { metalness: 0.5, roughness: 0.4 }), -0.39, y, 0, door, true);
+  for (const z of [-1.35, 1.35]) mesh(geo.box(0.62, 4.6, 0.32), M(0xc9962a, { metalness: 0.35, roughness: 0.45 }), -0.05, 2.3, z, door, true);
+  mesh(geo.box(0.62, 0.36, 3.05), M(0xc9962a, { metalness: 0.35, roughness: 0.45 }), -0.05, 4.5, 0, door, true);
+  { const ring = mesh(geo.tor(0.18, 0.04, 6, 10), M(0xc9962a, { metalness: 0.5 }), -0.44, 1.9, -0.35, door, true); ring.rotation.y = Math.PI / 2; }
   return { torches };
 }
 

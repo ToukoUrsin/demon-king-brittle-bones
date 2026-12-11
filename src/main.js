@@ -22,6 +22,7 @@ const SPARE_FX = {
   arm: { dmg: 1.3, name: 'CANDLE SWING', desc: 'sets his hair on fire' },
   leg: { dmg: 1.25, name: 'CHAIR STOMP', desc: 'huge creaky quake' },
 };
+const SPARE_NAME = { head: 'PUMPKIN HEAD', arm: 'CANDLESTICK ARM', leg: 'CHAIR LEG' };
 
 // ---------- renderer / scene ----------
 const W = () => innerWidth, WH = () => innerHeight;
@@ -746,9 +747,9 @@ function updateImp(dt) {
   if (shattered.length && Math.hypot(IS.x - CHEST.x, IS.z - CHEST.z) < 1.6) {
     while (shattered.length && S.carry.length < 2) {
       const p = shattered.shift(); setSpare(p, true); p.cracks = 0; p.g.visible = true; p.state = 'carried'; S.carry.push(p); sfx.catch();
-      floatText('SPARE!', new THREE.Vector3(CHEST.x, 2, CHEST.z), '#fff1d6', 40);
+      floatText(SPARE_NAME[kind(p)] + '!', new THREE.Vector3(CHEST.x, 2, CHEST.z), '#fff1d6', 40);
       clearHint('chest');
-      if (!S.tut.spareHint) { S.tut.spareHint = true; hint('Got a spare! <b>Pop it in</b>: SPACE next to the King', 4, 'pop'); }
+      hint('Got a <b>' + SPARE_NAME[kind(p)].toLowerCase() + '</b>! Pop it in by the King: it turns his attack into <b>' + SPARE_FX[kind(p)].name + '</b>', 4, 'pop');
     }
   }
   // bonk sidekicks with a dash
@@ -968,7 +969,7 @@ function showTitle() {
     (IS_TOUCH ? '<div class="how"><div>stick</div><div>run: catch bones at the red X, hide the King in the gold circle</div><div>cards</div><div>tap one to whisper his next attack</div><div>SPACE</div><div>by the King: glue on the beat, pop a bone back in</div><div>DASH</div><div>bonk the hero\'s friends</div></div>' : '<div class="how"><div>WASD / ARROWS</div><div>run: catch bones at the red X, hide the King in the gold circle</div><div>1 2 3</div><div>whisper his next attack</div><div>SPACE</div><div>by the King: glue on the beat, pop a bone back in</div><div>SHIFT</div><div>dash: bonk the hero\'s friends</div></div>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
     (IS_TOUCH ? '<div class="go">TAP A DIFFICULTY TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · R start round · M mute · P pause</p></div>');
-  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { titleSel = el.dataset.k; audioInit(); startRun(titleSel, titleRound); }));
+  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (titleSel === el.dataset.k) startRun(titleSel, titleRound); else { titleSel = el.dataset.k; showTitle(); } }));
   const go = ov.querySelector('.go'); if (go) go.onclick = () => { audioInit(); startRun(titleSel || 'normal', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
 }
@@ -1082,6 +1083,8 @@ function updateHud() {
     const r = hEl.getBoundingClientRect(); const pts = [];
     if (H.ai === 'look-tell' || H.ai === 'look') pts.push(H.cover);
     for (const f of flyers) pts.push(f.land);
+    pts.push(new THREE.Vector3(IS.x, 0.4, IS.z));
+    if (S.glue < 40) pts.push(new THREE.Vector3(CAUL.x, 0.8, CAUL.z));
     hEl.classList.toggle('ghost', pts.some((v) => { const [x, y] = scr(v); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 20; }));
   }
   $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
@@ -1094,9 +1097,9 @@ function updateHud() {
   if (!S.spares) sp = '<b>NONE</b>';
   $('spares').innerHTML = sp;
   updateTray();
-  // speech bubbles: at most 3 at once; the King and the hero come first, then the newest line
+  // speech bubbles: at most 2 at once; the King and the hero come first, then the newest line
   const live = Object.keys(bubbles).filter((w) => S.rt <= bubbles[w].until).sort((a, b) => ((b === 'king' || b === 'hero') - (a === 'king' || a === 'hero')) || bubbles[b].shown - bubbles[a].shown);
-  const muted = new Set(live.slice(3));
+  const muted = new Set(live.slice(2));
   for (const who in bubbles) {
     const b = bubbles[who];
     if (muted.has(who)) { b.el.style.display = 'none'; continue; }
