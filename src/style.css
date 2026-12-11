@@ -155,3 +155,6 @@ body.clean2 .bubble,body.clean2 .float,body.clean2 .mark,body.clean2 .banner,bod
 #tDash{right:104px;bottom:14px;width:56px;height:56px;font-size:12px}
 #btns{top:100px;bottom:auto}
 }
+
+body.bannerOn .bubble{visibility:hidden}
+@media (max-width:820px){.wcard .n{padding-left:10px}}

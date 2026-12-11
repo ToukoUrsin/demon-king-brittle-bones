@@ -145,10 +145,10 @@ function floatText(text, wp, color = '#fff', size = 52) {
   // never stack on a word that is still on screen
   const now = S.rt; for (let i = floatsLive.length - 1; i >= 0; i--) if (now - floatsLive[i].t > 1.0) floatsLive.splice(i, 1);
   const hw = text.length * size * 0.33;
-  for (let k = 0; k < 6; k++) { const hit = floatsLive.find((f) => Math.abs(f.x - x) < f.hw + hw && Math.abs(f.y - y) < (f.s + size) * 0.55); if (!hit) break; y = hit.y - (hit.s + size) * 0.6; }
+  for (let i = floatsLive.length - 1; i >= 0; i--) { const f = floatsLive[i]; if (Math.abs(f.x - x) < f.hw + hw && Math.abs(f.y - y) < (f.s + size) * 0.6) { f.el.remove(); floatsLive.splice(i, 1); } }
   for (const b of Object.values(bubbles)) { if (b.until <= S.rt || b.el.style.display === 'none') continue; const r = b.el.getBoundingClientRect(); if (r.width && Math.abs(r.left + r.width / 2 - x) < r.width / 2 + hw && y > r.top - size * 0.6 && y < r.bottom + size * 0.6) { if (size < 40) return; y = r.bottom + size * 0.65; } }
   x = clamp(x, hw + 8, W() - hw - 8); y = Math.max(size * 0.6 + (WH() < 500 ? 56 : 84), y);
-  floatsLive.push({ x, y, hw, s: size, t: now });
+  floatsLive.push({ x, y, hw, s: size, t: now, el: d });
   d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.color = color; d.style.fontSize = size + 'px'; worldEl.appendChild(d);
   setTimeout(() => d.remove(), 1150);
 }
@@ -416,6 +416,10 @@ function resolveAttack() {
   if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
+  if (H.hp <= 0 && S.round === 1 && !S.endless && parts.some((p) => p.state !== 'on')) {
+    H.hp = 1;
+    if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint('He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
+  }
   if (H.hp <= 0) winRound();
 }
 function updateKing(dt) {
@@ -954,7 +958,7 @@ function bestFor(k) { try { return +(localStorage.getItem('dkbb_best_' + k) || 0
 // ---------- banner ----------
 function banner(big, small) {
   const el = document.createElement('div'); el.className = 'banner'; el.innerHTML = '<div class="b1">' + big + '</div><div class="b2">' + small + '</div>';
-  document.body.appendChild(el); setTimeout(() => el.remove(), 1500);
+  document.body.appendChild(el); document.body.classList.add('bannerOn'); setTimeout(() => { el.remove(); if (!document.querySelector('.banner')) document.body.classList.remove('bannerOn'); }, 1500);
 }
 // ---------- overlays ----------
 const ov = $('overlay');
@@ -968,8 +972,8 @@ function showTitle() {
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
     (IS_TOUCH ? '<div class="how"><div>stick</div><div>run: catch bones at the red X, hide the King in the gold circle</div><div>cards</div><div>tap one to whisper his next attack</div><div>SPACE</div><div>by the King: glue on the beat, pop a bone back in</div><div>DASH</div><div>bonk the hero\'s friends</div></div>' : '<div class="how"><div>WASD / ARROWS</div><div>run: catch bones at the red X, hide the King in the gold circle</div><div>1 2 3</div><div>whisper his next attack</div><div>SPACE</div><div>by the King: glue on the beat, pop a bone back in</div><div>SHIFT</div><div>dash: bonk the hero\'s friends</div></div>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
-    (IS_TOUCH ? '<div class="go">TAP A DIFFICULTY TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · R start round · M mute · P pause</p></div>');
-  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (titleSel === el.dataset.k) startRun(titleSel, titleRound); else { titleSel = el.dataset.k; showTitle(); } }));
+    (IS_TOUCH ? '<div class="go" style="color:#ffd23a">TAP A DIFFICULTY TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · R start round · M mute · P pause</p></div>');
+  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (IS_TOUCH || titleSel === el.dataset.k) { titleSel = el.dataset.k; startRun(titleSel, titleRound); } else { titleSel = el.dataset.k; showTitle(); } }));
   const go = ov.querySelector('.go'); if (go) go.onclick = () => { audioInit(); startRun(titleSel || 'normal', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
 }
@@ -983,7 +987,7 @@ function showCards() {
   const next = roundDef(S.round + 1);
   ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>The Royal Infirmary put him back together and eased every crack.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one gift (<span class="k">1</span><span class="k">2</span><span class="k">3</span> or click)</p><div class="cards">' +
     offered.map((c, i) => '<div class="c" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + c.icon + '</div><div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
-  ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => { if (S.rt - ovShownAt >= 0.9) chooseCard(+el.dataset.i); }));
+  ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => { if (S.rt - ovShownAt >= 0.9 && downAt > ovShownAt) chooseCard(+el.dataset.i); }));
 }
 function applyCard(c) {
   S.cardCount[c.id] = (S.cardCount[c.id] || 0) + 1;
@@ -1012,28 +1016,30 @@ function statsHtml() {
   return '<div class="stats"><div>Rounds won</div><div>' + Math.max(0, (S.mode === 'lose' ? S.round - 1 : S.round) - ((S.startAt || 1) - 1)) + '</div><div>Bones caught mid-air</div><div>' + st.catches + '</div><div>Perfect glue dabs</div><div>' + st.perfects + '</div><div>Bones popped back in</div><div>' + st.pops + '</div><div>Hero looks blocked</div><div>' + st.blocks + '</div><div>Sidekicks bonked</div><div>' + st.bonks + '</div><div>Bones shattered</div><div>' + st.shatters + '</div><div>Time</div><div>' + mins + ':' + String(secs).padStart(2, '0') + '</div></div>';
 }
 let ovShownAt = 0;
+let downAt = -99; addEventListener('pointerdown', () => { downAt = S.rt; }, true);
 const ovReady = () => S.rt - ovShownAt > 1.2;
+const ovClick = () => ovReady() && downAt > ovShownAt;
 function showLose() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   musicStop(); ovShownAt = S.rt;
   const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'The King ran out of spare bones.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p>' + statsHtml() +
-    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span><span class="btn alt" id="bNew">N · NEW RUN</span><span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts and starts this round fresh.</p>' : '') + '</div>';
-  $('bRetry').onclick = () => { if (ovReady()) retryRound(); }; $('bNew').onclick = () => { if (ovReady()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovReady()) showTitle(); };
+    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts and starts this round fresh.</p>' : '') + '</div>';
+  $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
 function showVictory() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   S.mode = 'victory'; musicStop(); sfx.win(); ovShownAt = S.rt;
   ov.innerHTML = '<div class="card0"><h1>LONG LIVE THE KING!</h1><p>Sir Brannoc hangs up his sword and opens a bakery.<br>The Demon King never found out how close it was. <i>You</i> know.</p>' + statsHtml() +
-    '<p class="sub">Difficulty: ' + S.diff.name + '</p><div><span class="btn" id="bEndless">SPACE · KEEP GOING (ENDLESS)</span><span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
-  $('bEndless').onclick = () => { if (ovReady()) goEndless(); }; $('bMenu').onclick = () => { if (ovReady()) showTitle(); };
+    '<p class="sub">Difficulty: ' + S.diff.name + '</p><div><span class="btn" id="bEndless">SPACE · KEEP GOING (ENDLESS)</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
+  $('bEndless').onclick = () => { if (ovClick()) goEndless(); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
 function goEndless() { S.endless = true; showCards(); }
 let paused = false;
 function togglePause() {
   if (S.mode !== 'fight') return;
   paused = !paused;
-  if (paused) { ov.innerHTML = '<div class="card0"><h1>PAUSED</h1><p>The King is having a little sit-down.</p><div><span class="btn" id="bRes">P / ESC · RESUME</span><span class="btn alt" id="bMenu">MENU</span></div></div>'; $('bRes').onclick = togglePause; $('bMenu').onclick = () => { paused = false; showTitle(); }; }
+  if (paused) { ov.innerHTML = '<div class="card0"><h1>PAUSED</h1><p>The King is having a little sit-down.</p><div><span class="btn" id="bRes">P / ESC · RESUME</span> <span class="btn alt" id="bMenu">MENU</span></div></div>'; $('bRes').onclick = togglePause; $('bMenu').onclick = () => { paused = false; showTitle(); }; }
   else closeOverlay();
 }
 
