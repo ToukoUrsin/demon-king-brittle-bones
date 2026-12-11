@@ -57,6 +57,7 @@ if (mode === 'script') {
     else if (st[0] === 'adv') await ev(([s, f]) => window.__dk.advance(s, f), [st[1], st[2] || 12]);
     else if (st[0] === 'shot') await shot(st[1]);
     else if (st[0] === 'mouse') { const [, act, x, y, btn] = st; await page.mouse.move(x, y); if (act === 'down') await page.mouse.down({ button: btn || 'left' }); else if (act === 'up') await page.mouse.up({ button: btn || 'left' }); }
+    else if (st[0] === 'tap' || st[0] === 'click') { try { await page[st[0]](st[1], { timeout: 15000 }); logs.push('EVAL ' + st[0] + ' ok ' + st[1]); } catch (e) { logs.push('EVAL ' + st[0] + ' FAILED ' + st[1] + ' ' + e.message.split('\n')[0]); } }
     else if (st[0] === 'sleep') await new Promise((r) => setTimeout(r, st[1]));
     else if (st[0] === 'wav') { const b = await ev(([e, d]) => window.__dk.renderAudio(e, d, true), [st[2], st[3]]); fs.writeFileSync(path.join(out, st[1] + '.wav'), Buffer.from(b, 'base64')); logs.push('WAV ' + st[1]); }
     else if (st[0] === 'glb') { const b = await ev((w) => window.__dk.glb(w), st[2] || 'dynamic'); fs.writeFileSync(path.join(out, st[1] + '.glb'), Buffer.from(b, 'base64')); const info = await ev(() => window.__dk.snapInfo()); fs.writeFileSync(path.join(out, st[1] + '.json'), JSON.stringify(info)); }

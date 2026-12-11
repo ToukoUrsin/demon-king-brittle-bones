@@ -154,7 +154,7 @@ export function buildKing() {
   }
   mesh(geo.box(0.14, 1.0, 0.2), boneM, 0.74, 2.95, 0, body); // sternum
   mesh(geo.cyl(0.7, 0.98, 0.25, 7), gd, 0, 2.25, 0, body); // belt
-  mesh(geo.box(0.3, 0.3, 0.3), M(0xff3a3a, { emissive: 0xaa0000, emissiveIntensity: 0.6 }), 0.95, 2.25, 0, body); // buckle gem
+  { const bk = mesh(new THREE.OctahedronGeometry(0.2, 0), M(0xffc23a, { metalness: 0.3, roughness: 0.4 }), 0.97, 2.25, 0, body); bk.scale.set(0.45, 1, 1); } // gold buckle
   // pauldrons
   for (const s of [-1, 1]) {
     // a shallow plum shoulder plate with a gold rim, set out from the head so it never reads as a blob on his face

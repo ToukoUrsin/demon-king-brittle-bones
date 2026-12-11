@@ -11,7 +11,7 @@ canvas{display:block}
 .bar.big{height:22px;border-radius:11px}
 .bar i{display:block;height:100%;width:50%;transition:width .1s}
 #heroPanel{max-width:34vw}
-#heroName{overflow:hidden;text-overflow:ellipsis}
+#heroName{white-space:normal;line-height:1.15}
 #heroHp{background:linear-gradient(#7ac4ff,#3d8bff)}
 #susPanel{min-width:300px;text-align:center}
 #sus{background:linear-gradient(90deg,#ffd23a,#ff7b1c,#ff2a2a)}
@@ -45,7 +45,7 @@ canvas{display:block}
 #ring .lab{position:absolute;left:-40px;top:34px;width:80px;text-align:center;font-weight:900;font-size:13px;color:#fff;text-shadow:0 2px 0 #000}
 #hint{position:absolute;left:50%;bottom:98px;transform:translateX(-50%);background:rgba(20,8,40,.88);border:3px solid #120624;border-radius:12px;padding:8px 16px;font-weight:900;font-size:19px;text-shadow:0 2px 0 #000;white-space:normal;width:max-content;max-width:min(860px,calc(100vw - 40px));text-align:center;display:none}
 #hint b{color:#ffd23a}
-body:has(#tray .selfc) #hint{transform:translate(-50%,-30px)}
+body.selfc #hint{transform:translate(-50%,-30px)}
 #hint.urgent{border-color:#ffd23a;animation:hot .35s infinite alternate}
 #tray{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
 #tray .selfc{position:absolute;left:50%;top:-26px;transform:translateX(-50%);font-weight:900;font-size:15px;color:#ffb36a;text-shadow:0 2px 0 #000;white-space:nowrap;pointer-events:none;animation:selfp .5s ease-in-out infinite alternate}
@@ -64,7 +64,15 @@ body:has(#tray .selfc) #hint{transform:translate(-50%,-30px)}
 .wcard.off{opacity:.35;pointer-events:none}
 .wcard.chosen{transform:translateY(-10px) scale(1.06);border-color:#7dff6a;box-shadow:0 5px 0 #1a6a10}
 #tray.waiting .wcard{animation:nudge 1s infinite}
-@keyframes nudge{50%{transform:translateY(-4px)}}
+@keyframes nudge{50%{box-shadow:0 5px 0 #0008,0 0 16px #ffd23a}}
+.wcard.spare{background:#ffe8c8;border-color:#c86a10}
+.wcard.spare .n{color:#c84a00;font-size:16px}
+#hint.ghost{opacity:.2}
+#hint{transition:opacity .15s}
+.starts{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin:10px 0 0;font-size:14px}
+.starts span:first-child{font-weight:900;color:#d8c8ff;letter-spacing:.05em}
+.st{padding:3px 10px;border:2px solid #4a2a80;border-radius:8px;background:#2a1450;cursor:pointer;font-weight:700}
+.st.sel,.st:hover{border-color:#ffd23a;color:#ffd23a}
 #tray.dim{opacity:.45}
 #btns{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;pointer-events:auto}
 #btns button{width:42px;height:42px;border-radius:10px;border:3px solid #120624;background:rgba(20,8,40,.85);color:#fff;font-weight:900;font-size:18px;cursor:pointer}
@@ -135,6 +143,7 @@ body.clean2 .bubble,body.clean2 .float,body.clean2 .mark,body.clean2 .banner,bod
 .btn{font-size:14px;padding:6px 12px}
 #top .panel{padding:3px 8px}.lbl{font-size:10px}
 .wcard{width:88px;padding:3px 5px}.wcard .n{font-size:14px}.wcard .d{display:none}.wcard .pips{font-size:9px}
+.starts{margin-top:4px;font-size:11px;gap:5px}.st{padding:1px 6px}
 #hint{bottom:72px;font-size:13px;white-space:normal;width:max-content;max-width:70vw;text-align:center;padding:5px 10px}
 .bubble{font-size:12px;max-width:170px;padding:4px 8px}.bubble.king{font-size:13px}
 .banner{top:20%}.banner .b1{font-size:40px;-webkit-text-stroke:4px #3a0a10}.banner .b2{font-size:16px}
