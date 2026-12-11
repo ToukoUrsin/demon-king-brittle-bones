@@ -127,7 +127,8 @@ body.clean2 .bubble,body.clean2 .float,body.clean2 .mark,body.clean2 .banner,bod
 
 #rotate{display:none;position:fixed;inset:0;z-index:30;background:#1a0b2e;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px}
 @media (max-width:600px) and (orientation:portrait){#rotate{display:flex}}
-@media (max-height:500px){#heroName .hn{display:none}}
+#heroName .rs{display:none}
+@media (max-height:500px){#heroName .hn,#heroName .rw{display:none}#heroName .rs{display:inline}}
 .go.gobtn{display:inline-block;background:#ffd23a;color:#2a1240;border:3px solid #2a1240;border-radius:12px;padding:6px 18px;box-shadow:0 4px 0 #0008;animation:none}
 #rotate .ph{font-size:64px;animation:rot 1.6s ease-in-out infinite}
 #rotate b{font-size:26px;color:#ffd23a;paint-order:stroke fill;-webkit-text-stroke:4px #3a0a10}

@@ -157,7 +157,7 @@ function floatText(text, wp, color = '#fff', size = 52) {
   const now = S.rt; for (let i = floatsLive.length - 1; i >= 0; i--) if (now - floatsLive[i].t > 1.2) floatsLive.splice(i, 1);
   const hw = text.length * size * 0.33;
   const minor = size < 40;
-  if (minor && floatsLive.some((f) => !f.minor && now - f.t < 0.8)) { return; }
+  if (minor && floatsLive.some((f) => !f.minor && now - f.t < 1.1)) { return; }
   if (!minor) for (let i = floatsLive.length - 1; i >= 0; i--) if (!floatsLive[i].minor || now - floatsLive[i].t > 0.3) { floatsLive[i].el.remove(); floatsLive.splice(i, 1); }
   for (let i = floatsLive.length - 1; i >= 0; i--) { const f = floatsLive[i]; if (Math.abs(f.x - x) < f.hw + hw && Math.abs(f.y - y) < (f.s + size) * 0.6) { f.el.remove(); floatsLive.splice(i, 1); } }
   for (const b of Object.values(bubbles)) { if (b.until <= S.rt || b.el.style.display === 'none') continue; const r = b.el.getBoundingClientRect(); if (r.width && Math.abs(r.left + r.width / 2 - x) < r.width / 2 + hw && y > r.top - size * 0.6 && y < r.bottom + size * 0.6) { if (size < 40) return; y = r.bottom + size * 0.65; } }
@@ -170,9 +170,12 @@ function floatText(text, wp, color = '#fff', size = 52) {
 const marks = {};
 function markEl(id, cls) { if (!marks[id]) { const d = document.createElement('div'); d.className = 'mark ' + (cls || ''); worldEl.appendChild(d); marks[id] = d; } return marks[id]; }
 function placeEl(el, wp, minY = 0, maxY = 1e9) { const [x, y, z] = scr(wp); const hw = Math.max(40, (el.offsetWidth || 0) / 2 + 8); el.style.left = clamp(x, hw, W() - hw) + 'px'; el.style.top = Math.max(minY, Math.min(maxY, y)) + 'px'; el.style.display = z < 1 ? 'block' : 'none'; }
-let hintKey = '', hintUntil = 0;
+let hintKey = '', hintUntil = 0, hintShownAt = -9, hintPending = null;
 function hint(html, dur = 4, key, urgent) {
   if (S.mode !== 'fight') return;
+  // a hint stays up long enough to read: a newer one waits (an urgent one is never dropped for a calm one)
+  if (hintKey && hintKey !== (key || html) && S.rt < hintUntil && S.rt - hintShownAt < 1.8) { if (!(hintPending && hintPending[3] && !urgent)) hintPending = [html, dur, key, urgent]; return; }
+  hintPending = null; hintShownAt = S.rt;
   if (IS_TOUCH) html = html.replace('press <b>1</b>, <b>2</b> or <b>3</b> (or click a card)', '<b>tap a card</b>').replace('(SHIFT, or SPACE away from the King)', '(DASH button)').replace(/press <b>SPACE<\/b>/gi, (m) => (m[0] === 'P' ? 'Tap' : 'tap') + ' <b>GLUE/POP</b>');
   const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; el.className = urgent ? 'urgent' : ''; hintRect = null;
   hintKey = key || html; hintUntil = S.rt + dur;
@@ -254,7 +257,7 @@ function snapPart(p, src) {
   let tx, tz, tries = 0;
   do {
     const a = rand(-Math.PI * 0.9, Math.PI * 0.6);
-    const dist = tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach);
+    const dist = tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach * (S.round === 1 ? 0.7 : 1));
     tx = IS.x + Math.cos(a) * dist; tz = IS.z + Math.sin(a) * dist * 0.8;
     tries++;
   } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.6 || Math.hypot(tx - H.x, tz - H.z) < 1.0 || underUi(tx, tz)) && tries < 40);
@@ -356,6 +359,7 @@ function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeSc
 
 function addSus(v, why) {
   if (S.mode !== 'fight') return;
+  if (v > 0 && S.round === 1 && S.r1HoldAt && H.hp <= 1) return;
   if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.6 : 1.15);
   if (v > 0 && why) { const w = (S.why = S.why || {}); const o = w[why]; w[why] = { v: (o && S.rt - o.t < 1.2 ? o.v : 0) + v, t: S.rt }; }
   S.sus = clamp(S.sus + v, 0, 100);
@@ -450,7 +454,7 @@ function resolveAttack() {
   // round 1 teaches the pop: a missing bone must go back in first (for at most 12 s, then he falls anyway)
   if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 8 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length)) {
     if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
-    H.hp = 1; if (!S.r1HoldMsg) { S.r1HoldMsg = 1; $('heroName').textContent = 'ROUND 1 · HE CANNOT FALL WHILE THE KING IS MISSING A BONE'; }
+    H.hp = 1; if (!S.r1HoldMsg) { S.r1HoldMsg = 1; $('heroName').textContent = 'ROUND 1 · HE CANNOT FALL WHILE THE KING IS MISSING A BONE'; hint('Almost! The King must be <b>whole</b> to finish him: pop the missing bone back in, or grab a spare from the chest.', 6, 'r1hold', true); }
     if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
   }
   if (H.hp <= 0) winRound();
@@ -912,11 +916,11 @@ function setupRound(retry) {
   // between rounds the Royal Infirmary puts him back together
   for (const p of parts) { if (p.state !== 'on') { attachPart(p, true); p.cracks = 0; } else p.cracks = Math.max(0, p.cracks - 1); }
   S.carry = []; IS.x = KX - 1.8; IS.z = 1.9; IS.vx = IS.vz = 0;
-  if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.5);
+  if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.65);
   S.sus = Math.min(12, Math.max(0, S.sus * 0.15));
   const noSpare = S.spares < 1 && S.round > 1; if (noSpare) S.spares = 1;
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
-  $('heroName').innerHTML = 'ROUND ' + S.round + ' · <span class="hn">SIR BRANNOC </span>' + d.title.toUpperCase();
+  $('heroName').innerHTML = '<span class="rw">ROUND </span><span class="rs">R</span>' + S.round + ' · <span class="hn">SIR </span>BRANNOC ' + d.title.toUpperCase();
   later(2.1, () => say('hero', (S.startAt > 1 && /^Five times/.test(d.intro)) ? "I'm BACK. I've been doing push-ups." : d.intro, 3.2));
   later(3.5, () => say('king', d.king, 3));
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
@@ -1199,6 +1203,7 @@ function updateHud() {
     const c = ring.querySelector('.closing'); c.style.transform = 'scale(' + Math.max(0.15, s) + ')';
     const near = Math.abs(S.ringPhase - 0.82) < 0.07; c.style.borderColor = near ? '#7dff6a' : '#fff';
   } else ring.style.display = 'none';
+  if (hintPending && S.rt - hintShownAt >= 1.8) { const hp = hintPending; hintPending = null; hintKey = ''; hint(hp[0], hp[1], hp[2], hp[3]); }
   if (hintKey && S.rt > hintUntil) clearHint();
 }
 
@@ -1274,8 +1279,7 @@ addEventListener('keydown', (e) => {
     const order = ['easy', 'normal', 'hard'];
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') { titleSel = order[Math.max(0, order.indexOf(titleSel) - 1)]; showTitle(); }
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') { titleSel = order[Math.min(2, order.indexOf(titleSel) + 1)]; showTitle(); }
-    else if (e.code === 'KeyR') { const o = [1, 3, 5, 7]; titleRound = o[(o.indexOf(titleRound) + 1) % o.length]; showTitle(); }
-    else if (e.code === 'Space' || e.code === 'Enter') startRun(titleSel, titleRound);
+        else if (e.code === 'Space' || e.code === 'Enter') startRun(titleSel, titleRound);
     return;
   }
   if (m === 'fight') {
