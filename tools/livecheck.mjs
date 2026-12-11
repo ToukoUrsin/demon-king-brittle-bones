@@ -22,7 +22,8 @@ for (const [, js, opt = {}] of steps) {
   await page.waitForFunction(() => window.__dk, null, { timeout: 60000 });
   await page.waitForTimeout(2000);
   let r; try { r = await page.evaluate(js); } catch (e) { r = 'ERR ' + e.message; }
-  console.log('CHECK ' + i + ' ' + String(r).slice(0, 300));
+  console.log('CHECK ' + i + ' ' + String(r).slice(0, 700));
+  fs.appendFileSync(process.env.LC_OUT || 'capture/out/livecheck.jsonl', JSON.stringify({ i, r: String(r) }) + '\n');
   await page.close();
 }
 await browser.close();

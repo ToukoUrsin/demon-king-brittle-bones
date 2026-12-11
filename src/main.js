@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { M, B, geo, mesh, buildArena, buildCauldron, buildChest, buildKing, buildHero, buildImp, buildSquire, buildBard, shardGeo, shardMat, COL } from './models.js';
-import { audioInit, voiceInit, voice, voMeter, sfx, musicStart, musicStop, musicTick, setIntensity, setMuted, isMuted } from './audio.js';
+import { audioInit, voiceInit, voice, voMeter, voRecord, sfx, musicStart, musicStop, musicTick, setIntensity, setMuted, isMuted } from './audio.js';
 import { DIFFS, roundDef, ATTACKS, CARDS, LINES, pick as pickR } from './content.js';
 
 const params = new URLSearchParams(location.search);
@@ -435,7 +435,7 @@ function resolveAttack() {
   H.hp = Math.max(0, H.hp - dmg); H.flash = 1; sfx.hit(); slowmo(0.07, 0.05);
   // every round from 2 on, a hurt hero answers with a shield bash that knocks one bone loose: there is always a catch
   if (S.round >= 2 && H.hp > 0) { const fr = H.hp / H.hpMax; for (const th of (S.round >= 7 ? [0.6, 0.3] : [0.5])) if (fr <= th && !(S.bashed || []).includes(th)) { (S.bashed = S.bashed || []).push(th); later(0.6, shieldBash); } }
-  floatText(S.r1HoldAt && S.round === 1 ? 'NOT YET!' : '-' + Math.round(dmg), new THREE.Vector3(H.x, 3.2, H.z), '#ff6a6a', 40);
+  if (S.r1HoldAt && S.round === 1) floatText('NOT YET!', new THREE.Vector3(H.x, 3.2, H.z), '#ff6a6a', 40);
   if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
@@ -1129,7 +1129,7 @@ function updateHud() {
   $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
   $('sus').style.width = S.sus + '%';
   $('susPanel').classList.toggle('hot', S.sus > 70);
-  { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
+  { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
   $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
   $('gluePanel').classList.toggle('empty', S.glue < 10);
   if (S.mode === 'fight' && S.glue < 13 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 8) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
@@ -1146,7 +1146,7 @@ function updateHud() {
     if (b.q && (S.rt - b.shown >= 1.5 || S.rt > b.until)) { const [qt, qd] = b.q; b.q = null; say(who, qt, qd); }
     if (S.rt > b.until || ov.innerHTML) { b.el.style.display = 'none'; continue; }
     b.el.style.display = '';
-    placeEl(b.el, speakerPos[who](), b.el.offsetHeight + (WH() < 500 ? 66 : 96));
+    placeEl(b.el, speakerPos[who](), b.el.offsetHeight + Math.max(WH() < 500 ? 66 : 96, ($('hud').getBoundingClientRect().bottom || 0) + 8));
   }
   // keep speech bubbles from covering each other: push the later one up
   const vis = Object.values(bubbles).filter((b) => b.el.style.display !== 'none' && S.rt <= b.until).map((b) => ({ el: b.el, x: parseFloat(b.el.style.left), y: parseFloat(b.el.style.top), w: b.el.offsetWidth, h: b.el.offsetHeight }));
@@ -1159,7 +1159,7 @@ function updateHud() {
     }
   }
   // bubbles never sit under the hint bar or a CATCH marker: move them off it
-  { const obs = []; const hE = $('hint'); if (hE.style.display === 'block') obs.push([hE.getBoundingClientRect(), hE.classList.contains('top')]); for (const t of worldEl.querySelectorAll('.tag')) obs.push([t.getBoundingClientRect(), false]);
+  { const obs = []; const hE = $('hint'); if (hE.style.display === 'block') obs.push([hE.getBoundingClientRect(), hE.classList.contains('top')]); { const rg = $('ring'); if (rg && rg.style.display !== 'none' && rg.offsetParent !== null) obs.push([rg.getBoundingClientRect(), false]); } for (const t of worldEl.querySelectorAll('.tag')) obs.push([t.getBoundingClientRect(), false]);
     for (const v of vis) { const r = v.el.getBoundingClientRect(); for (const [o, below] of obs) { if (!o.width || !(r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)) continue; if (WH() < 500 && o === obs[0][0] && obs[0][1]) { const lx = o.left - v.w / 2 - 6, rx = o.right + v.w / 2 + 6; const nx = lx - v.w / 2 >= 4 ? lx : rx + v.w / 2 <= W() - 4 ? rx : null; if (nx !== null) { v.x = nx; v.el.style.left = nx + 'px'; break; } } const ny = below || v.y - (r.bottom - o.top + 6) - v.h < 4 ? v.y + (o.bottom - r.top + 6) : v.y - (r.bottom - o.top + 6); v.y = ny; v.el.style.top = ny + 'px'; break; } } }
   // hero marks
   const hm = markEl('hero');
@@ -1291,7 +1291,7 @@ const mouse = { held: false, x: 0, y: 0, ndc: new THREE.Vector2(), ray: new THRE
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse') return;
   mouse.x = e.clientX; mouse.y = e.clientY;
-  if (e.button === 0) { mouse.held = true; renderer.domElement.setPointerCapture(e.pointerId); }
+  if (e.button === 0) { mouse.held = true; try { renderer.domElement.setPointerCapture(e.pointerId); } catch (er) {} }
   else if (e.button === 2 && S.mode === 'fight' && !paused) actionPress();
 });
 renderer.domElement.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
@@ -1394,10 +1394,21 @@ function frame(rdt) {
 }
 function loop(now) {
   const rdt = Math.min(0.15, (now - last) / 1000); last = now;
+  autoQuality(now);
   if (!FILM || !filmManual) frame(rdt);
   requestAnimationFrame(loop);
 }
 let filmManual = false;
+// slow machine (e.g. no GPU): after 3 s under 20 fps, drop the pixel ratio and the shadows once
+const AQ = { t0: 0, n: 0, low: false };
+function autoQuality(now) {
+  if (FILM || AQ.low || document.hidden) { AQ.t0 = 0; return; }
+  if (!AQ.t0) { AQ.t0 = now; AQ.n = 0; return; }
+  AQ.n++;
+  if (now - AQ.t0 < 3000) return;
+  const fps = AQ.n * 1000 / (now - AQ.t0); AQ.t0 = 0;
+  if (fps < 20) { AQ.low = true; AQ.fps = Math.round(fps); renderer.setPixelRatio(0.6); renderer.shadowMap.enabled = false; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); }); }
+}
 let dirMove = null; // film: walk the imp to a spot
 
 // ---------- boot ----------
@@ -1409,7 +1420,8 @@ requestAnimationFrame(loop);
 
 if (DEBUG || FILM) {
   window.__dk = {
-  vo: voMeter, audio: () => { audioInit(); voiceInit(); return 'ok'; },
+  quality: () => ({ low: AQ.low, fps: AQ.fps || null, pixelRatio: renderer.getPixelRatio(), shadows: renderer.shadowMap.enabled }),
+  vo: voMeter, voRecord, audio: () => { audioInit(); voiceInit(); return 'ok'; },
     lose: (r) => lose(r || 'sus'),
     say: (w, t, d) => say(w, t, d, true),
     quiet: (on = true) => { sayQuiet = on; },
