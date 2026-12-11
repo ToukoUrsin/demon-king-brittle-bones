@@ -66,7 +66,7 @@ const rim = new THREE.DirectionalLight(0xb08aff, 0.8); rim.position.set(-6, 5, -
 const arena = buildArena(scene); arenaRef = arena;
 const KX = -2.4, KZ = 0;
 const CAUL = new THREE.Vector3(-6.0, 0, 3.2), CHEST = new THREE.Vector3(-6.9, 0, 0.2);
-const BOUNDS = { x0: -8.3, x1: 7.2, z0: -2.7, z1: 4.8 };
+const BOUNDS = { x0: -8.3, x1: 6.9, z0: -2.7, z1: 4.4 };
 const cauldron = buildCauldron(scene, CAUL.x, CAUL.z);
 const chest = buildChest(scene, CHEST.x, CHEST.z);
 const STATIC = new Set(scene.children); // the room itself (film snapshots export it once)
@@ -696,7 +696,7 @@ function actionPress() {
   if (nearKing() && S.ringTarget) {
     if (IS.jamT > 0) { sfx.splat(); return; }
     if (S.glue < 8) { if (S.rt - (S.glueHintAt || -99) > 6) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 2.5, 'glue', true); } sfx.splat(); return; }
-    S.glue -= 10;
+    S.glue = Math.max(0, S.glue - 10);
     const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
     const p = S.ringTarget; const wp = partMid(p);
     let q;
@@ -1041,7 +1041,7 @@ function showLose() {
   musicStop(); ovShownAt = S.rt;
   const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'The King ran out of spare bones.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p>' + statsHtml() +
-    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts and starts this round fresh.</p>' : '') + '</div>';
+    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts and starts this round fresh.</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
   $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
 function showVictory() {
