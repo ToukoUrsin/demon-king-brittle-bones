@@ -13,7 +13,7 @@ export const ROUNDS = [
   { title: 'and His Bard', hp: 230, atk: 2.5, crack: 0.62, look: [6.5, 9], bard: true, intro: 'Every hero needs a song. Hit it, Pip!', king: 'I HATE MUSIC.' },
   { title: 'the Twice-Annoyed', hp: 245, atk: 2.3, crack: 0.66, look: [6, 8.5], squire: true, power: true, intro: 'Five times. FIVE. This time I win.', king: 'YOU SAID THAT LAST TUESDAY.' },
   { title: 'of the Mirror Shield', hp: 260, atk: 2.2, crack: 0.7, look: [5.5, 8], mirror: true, power: true, intro: 'This shield shows me what is BEHIND you.', king: 'ONLY MY MAGNIFICENT CAPE.' },
-  { title: 'the Final (Again)', hp: 280, atk: 2.0, crack: 0.75, look: [5.5, 8], squire: true, bard: true, mirror: true, power: true, intro: 'Last time. I promised my mum.', king: 'COME, THEN. MINION... STAY CLOSE.' },
+  { title: 'the Final (Again)', hp: 280, atk: 2.1, crack: 0.68, look: [5.5, 8], squire: true, bard: true, mirror: true, power: true, intro: 'Last time. I promised my mum.', king: 'COME, THEN. MINION... STAY CLOSE.' },
 ];
 export function roundDef(n) {
   if (n <= ROUNDS.length) return ROUNDS[n - 1];

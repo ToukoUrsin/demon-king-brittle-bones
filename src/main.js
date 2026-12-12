@@ -636,7 +636,7 @@ function updateHero(dt) {
     h.x = damp(h.x, KX + 2.4, 18, dt);
     if (h.t <= 0) {
       const tgt = h.target && h.target.state === 'on' ? h.target : weightedPart(attachedParts());
-      if (tgt) { if (h.power) { tgt.cracks = Math.max(tgt.cracks, S.mods.maxC - 0.3); floatText('SNAP!', partMid(tgt).add(new THREE.Vector3(0, 0.8, 0)), '#ff6a6a', 44); } crackPart(tgt, (h.power ? 1.7 : d.crack) * S.diff.heroCrack * (S.round === 1 ? 0.8 : 1), 'hero'); }
+      if (tgt) { if (h.power) { tgt.cracks = Math.max(tgt.cracks, S.mods.maxC - 0.3); floatText('SNAP!', partMid(tgt).add(new THREE.Vector3(0, 0.8, 0)), '#ff6a6a', 44); } crackPart(tgt, (h.power ? 1.7 : d.crack) * S.diff.heroCrack * (1 - 0.08 * (S.lossStreak || 0)) * (S.round === 1 ? 0.8 : 1), 'hero'); }
       sfx.heroHit(); KS.flinch = 1; S.shake = Math.max(S.shake, h.power ? 0.4 : 0.15);
       h.power = null; h.ai = 'back'; h.t = 0.35;
     }
@@ -913,7 +913,7 @@ function retryRound() {
   parts.forEach((p, i) => { attachPart(p, true); clearGlue(p); setSpare(p, s.parts[i].spare); p.cracks = s.parts[i].cracks; if (s.parts[i].state !== 'on') p.state = s.parts[i].state; });
   S.retries = (S.retries || 0) + 1;
   // losing the same round again: the Royal Infirmary slips you a spare and the hero comes back a little weaker
-  S.lossStreak = Math.min(5, (S.lossStreak || 0) + 1); S.spares += 1;
+  S.lossStreak = Math.min(5, (S.lossStreak || 0) + 1); S.spares += S.lossStreak;
   closeOverlay(); clearHint(); musicStart(); setupRound(true);
 }
 function setupRound(retry) {
@@ -1096,7 +1096,7 @@ function showLose() {
   musicStop(); ovShownAt = S.rt;
   const why = S.loseReason === 'sus' ? (S.round === 1 && !S.endless ? 'Sir Brannoc noticed the King has bones missing.' : 'Sir Brannoc noticed the King is held together with glue.') : 'A bone shattered and the chest had no spare left to replace it.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p><p class="tip"><b>Next time:</b> ' + loseTip() + '</p>' + statsHtml() +
-    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts, adds a spare bone and sends a slightly weaker, less watchful hero (more each time you lose).</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
+    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts, adds spare bones and sends a weaker, less watchful hero (more each time you lose in a row).</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
   $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
 function showVictory() {
