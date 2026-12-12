@@ -608,7 +608,7 @@ function updateHero(dt) {
   if (h.ai === 'idle') {
     h.x = damp(h.x, home, 4, dt);
     h.atkT -= dt; h.lookT -= dt;
-    if (h.lookT <= 0 && S.round <= 2 && !S.endless) h.lookT = 1.5; // one new move per round: rounds 1-2 have no LOOKs (hiding starts in round 3)
+    if (h.lookT <= 0 && !S.endless && (S.round <= 1 || (S.round === 2 && S.t - (S.roundStartT || 0) < 14))) h.lookT = 1.5; // round 1 has no LOOKs; round 2 teaches glue first, then hiding
     if (h.lookT <= 0) { h.lookT = rand(...d.look) * (BDS.verseT > 0 ? 0.6 : 1) * (S.learn.soon ? 0.85 : 1); startLook(false); }
     else if (h.atkT <= 0) {
       h.atkT = d.atk * S.diff.heroAtk * rand(0.85, 1.15);
@@ -935,7 +935,7 @@ function setupRound(retry) {
   if (S.round > 1) clearHint();
   if (!retry && S.lastLearn) S.lastLearn = null;
   if (noSpare) later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>. Catch everything!', 4, 'spare1'));
-  { const nw = S.endless ? '' : ({ 1: 'NEW: catch his falling bones', 2: 'NEW: glue cracks on the beat', 3: 'NEW: he LOOKS. Hide the King!' })[S.round]; banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title + (nw ? '<br><b>' + nw + '</b>' : '')); }
+  { const nw = S.endless ? '' : ({ 1: 'NEW: catch his falling bones', 2: 'NEW: glue on the beat, and hide him when the hero LOOKS', 3: 'NEW: a squire who spots cracks. Dash into him!' })[S.round]; banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title + (nw ? '<br><b>' + nw + '</b>' : '')); }
   updateTray(true);
 }
 function startRun(diffKey, startAt = 1) {
@@ -1077,7 +1077,7 @@ let downAt = -99; addEventListener('pointerdown', () => { downAt = S.rt; }, true
 const ovReady = () => S.rt - ovShownAt > 1.2;
 const ovClick = () => ovReady() && downAt > ovShownAt;
 function loseTip() {
-  const t = S.loseReason === 'sus' && S.round <= 2 && !S.endless ? 'catch every falling bone at the <b>red X</b> and pop it straight back in: a missing bone makes him suspicious, faster the longer it is gone.' : S.loseReason === 'sus' ? (S.stats.blocks < 1 ? 'when a <b>?</b> pops up over the hero he is about to <b>LOOK</b>: run into the <b>gold circle</b> so your cape hides the King.' : 'glue cracks as soon as they show (SPACE as the white ring closes on the green one) and pop missing bones back fast: cracks and gaps make him suspicious.') : 'a falling bone lands on the <b>red X</b>: stand on it to catch it, then press <b>SPACE</b> next to the King to pop it back in.';
+  const t = S.loseReason === 'sus' && S.round <= 1 && !S.endless ? 'catch every falling bone at the <b>red X</b> and pop it straight back in: a missing bone makes him suspicious, faster the longer it is gone.' : S.loseReason === 'sus' ? (S.stats.blocks < 1 ? 'when a <b>?</b> pops up over the hero he is about to <b>LOOK</b>: run into the <b>gold circle</b> so your cape hides the King.' : 'glue cracks as soon as they show (SPACE as the white ring closes on the green one) and pop missing bones back fast: cracks and gaps make him suspicious.') : 'a falling bone lands on the <b>red X</b>: stand on it to catch it, then press <b>SPACE</b> next to the King to pop it back in.';
   return IS_TOUCH ? t.replace(/press <b>SPACE<\/b>/g, 'tap <b>GLUE/POP</b>').replace('(SPACE as', '(GLUE/POP as') : t;
 }
 function showLose() {
@@ -1224,6 +1224,8 @@ function updateHud() {
   const ring = $('ring');
   if (S.mode === 'fight' && S.ringTarget && S.glue >= 8) {
     ring.style.display = 'block'; placeEl(ring, partMid(S.ringTarget));
+    // beside the cracked bone, not on top of it, so you can see what you are gluing
+    { const rw = ring.offsetWidth || 120; ring.style.left = Math.min(W() - rw / 2 - 8, parseFloat(ring.style.left) + rw * 0.75) + 'px'; }
     const s = 1.25 - S.ringPhase * (0.85 / 0.82);
     const c = ring.querySelector('.closing'); c.style.transform = 'scale(' + Math.max(0.15, s) + ')';
     const near = Math.abs(S.ringPhase - 0.82) < 0.07; c.style.borderColor = near ? '#7dff6a' : '#fff';
@@ -1241,7 +1243,7 @@ function animateWorld(dt) {
   // cover circle and gaze
   const fighting = S.mode === 'fight' && H.ai !== 'enter';
   const looking = fighting && (H.ai === 'look' || H.ai === 'look-tell');
-  coverRing.visible = coverFill.visible = fighting && (S.round >= 3 || S.endless);
+  coverRing.visible = coverFill.visible = fighting && (S.round >= 2 || S.endless);
   { const ht = markEl('hide', 'tag'); if (looking && !S.covering) { ht.className = 'tag'; ht.style.color = '#ffd23a'; ht.style.fontSize = '18px'; ht.textContent = 'HIDE HERE'; placeEl(ht, new THREE.Vector3(H.cover.x, 0.5, H.cover.z)); } else ht.style.display = 'none'; }
   coverRing.position.set(H.cover.x, 0.04, H.cover.z); coverFill.position.set(H.cover.x, 0.035, H.cover.z);
   const cr = S.mods.capeR || 1; coverRing.scale.setScalar(cr * (looking ? 1.05 + 0.12 * Math.sin(S.rt * 14) : 1)); coverFill.scale.setScalar(cr);
