@@ -260,7 +260,7 @@ function snapPart(p, src) {
     const dist = tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach * (S.round === 1 ? 0.7 : 1));
     tx = IS.x + Math.cos(a) * dist; tz = IS.z + Math.sin(a) * dist * 0.8;
     tries++;
-  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.6 || Math.hypot(tx - H.x, tz - H.z) < 1.0 || underUi(tx, tz)) && tries < 40);
+  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || underUi(tx, tz)) && tries < 40);
   tx = clamp(tx, BOUNDS.x0 + 0.6, BOUNDS.x1 - 0.8); tz = clamp(tz, BOUNDS.z0 + 0.5, BOUNDS.z1 - 0.4);
   const g = 22;
   const restY = 0.3;
@@ -718,14 +718,14 @@ function actionPress() {
   // 2) next to the King: glue on the beat
   if (nearKing() && S.ringTarget) {
     if (IS.jamT > 0) { sfx.splat(); return; }
-    if (S.glue < 8) { if (S.rt - (S.glueHintAt || -99) > 6) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 2.5, 'glue', true); } sfx.splat(); return; }
-    S.glue = Math.max(0, S.glue - 11);
+    if (S.glue < 7) { if (S.rt - (S.glueHintAt || -99) > 6) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 2.5, 'glue', true); } sfx.splat(); return; }
+    S.glue = Math.max(0, S.glue - 9);
     const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
     const p = S.ringTarget; const wp = partMid(p);
     let q;
     if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
     else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#c8ffb8', 36); addGlueBlob(p); }
-    else { q = 0; S.stats.splats++; S.glue += 6; addSus(1.5, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 3) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
+    else { q = 0; S.stats.splats++; S.glue += 5; addSus(1.0, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 3) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
     S.ringPhase = 0; S.beamT = 0.18;
     S.tut.glued = true; clearHint('glue1');
@@ -774,7 +774,7 @@ function updateImp(dt) {
   // never walk off the screen (narrow windows and phones see less of the room)
   if (!dirCam) { const [sx, sy] = scr(_v2.set(IS.x, 0.4, IS.z)); if (sx < 28 || sx > W() - 28 || sy > WH() - 14) { const [ux, uy] = scr(_v2.set(ox, 0.4, IS.z)); if (!(ux < 28 || ux > W() - 28 || uy > WH() - 14)) IS.x = ox; else { const [vx2, vy2] = scr(_v2.set(IS.x, 0.4, oz)); if (!(vx2 < 28 || vx2 > W() - 28 || vy2 > WH() - 14)) IS.z = oz; else { IS.x = ox; IS.z = oz; } } } }
   // don't walk through the King, the hero, the cauldron or the chest
-  for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CAUL.x, CAUL.z, 0.95], [CHEST.x, CHEST.z, 0.95]]) {
+  for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CAUL.x, CAUL.z, 1.1], [CHEST.x, CHEST.z, 1.25]]) {
     const dx = IS.x - cx, dz = IS.z - cz, d = Math.hypot(dx, dz);
     if (d < r && d > 0.001) { IS.x = cx + (dx / d) * r; IS.z = cz + (dz / d) * r; }
   }
@@ -1146,7 +1146,7 @@ function updateHud() {
   { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
   $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
   $('gluePanel').classList.toggle('empty', S.glue < 10);
-  if (S.mode === 'fight' && S.glue < 11 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 20) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
+  if (S.mode === 'fight' && S.glue < 9 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 20) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
   let sp = ''; for (let i = 0; i < Math.min(S.spares, 9); i++) sp += '<i class="bn"></i>'; if (S.spares > 9) sp += ' +' + (S.spares - 9);
   if (!S.spares) sp = '<b>NONE</b>';
   $('spares').innerHTML = sp;
