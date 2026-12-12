@@ -81,7 +81,7 @@
   ],
   [
    "eval",
-   "JSON.stringify((()=>{ const s=document.querySelector('.diff.sel')||document.querySelector('.diff[aria-pressed=\"true\"]'); return {mode:__dk.state().mode, firstVisitSelected: s ? s.dataset.k : null, name: s ? s.querySelector('.n').textContent : null, difficultyOfNextRun: __dk.S.diff ? __dk.S.diff.key : null}; })())"
+   "JSON.stringify((()=>{ const s=document.querySelector('.diff.sel')||document.querySelector('.diff[aria-pressed=\"true\"]'); return {mode:__dk.state().mode, firstVisitSelected: s ? s.dataset.k : null, name: s ? s.querySelector('.n').textContent : null}; })())"
   ],
   [
    "eval",
