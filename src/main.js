@@ -66,7 +66,7 @@ const rim = new THREE.DirectionalLight(0xb08aff, 0.8); rim.position.set(-6, 5, -
 const arena = buildArena(scene); arenaRef = arena;
 const KX = -2.4, KZ = 0;
 const CAUL = new THREE.Vector3(-6.0, 0, 3.2), CHEST = new THREE.Vector3(-6.9, 0, 0.2);
-const BOUNDS = { x0: -8.3, x1: 6.9, z0: -2.7, z1: 4.0 };
+const BOUNDS = { x0: -7.7, x1: 6.9, z0: -2.7, z1: 4.0 };
 const cauldron = buildCauldron(scene, CAUL.x, CAUL.z);
 const chest = buildChest(scene, CHEST.x, CHEST.z);
 const STATIC = new Set(scene.children); // the room itself (film snapshots export it once)
@@ -326,7 +326,7 @@ function shatter(p) {
   S.spares--;
   if (H.stunT <= 0) addSus(10 * S.diff.sus, 'shatter');
   if (!S.tut.shatter) { S.tut.shatter = true; hint(LINES.shatter[kind(p)] + ' <b>(left, by the throne)</b>', 6, 'chest', true); }
-  else hint('Bone shattered! Grab a <b>spare</b> from the chest' + (S.spares ? '.' : ': it holds your <b>last</b> spare bone!'), 3, 'chest');
+  else hint('Bone shattered! Grab a <b>spare</b> from the chest' + (S.spares ? '.' : '. That was your <b>last</b> spare!'), 3, 'chest');
 }
 
 function burst(wp, n = 14, big) {
@@ -361,7 +361,7 @@ function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeSc
 
 function addSus(v, why) {
   if (S.mode !== 'fight') return;
-  if (v > 0 && S.round === 1 && S.r1HoldAt && H.hp <= 1) return;
+  if (v > 0 && S.round === 1 && S.r1HoldAt && H.hp <= 1 && S.t - S.r1HoldAt < 20) return;
   if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.6 : 1.15);
   if (v > 0 && why) { const w = (S.why = S.why || {}); const o = w[why]; w[why] = { v: (o && S.rt - o.t < 1.2 ? o.v : 0) + v, t: S.rt }; }
   S.sus = clamp(S.sus + v, 0, 100);
@@ -454,7 +454,7 @@ function resolveAttack() {
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
   // round 1 teaches the pop: a missing bone must go back in first (suspicion is frozen meanwhile; after 20 s he falls anyway)
-  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 20 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length)) {
+  if (H.hp <= 0 && S.round === 1 && !S.endless && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length || parts.some((p) => p.state === 'shattered'))) {
     if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
     H.hp = 1; if (!S.r1HoldMsg) { S.r1HoldMsg = 1; $('heroName').textContent = 'ROUND 1 · HE CANNOT FALL WHILE THE KING IS MISSING A BONE'; hint('Almost! The King must be <b>whole</b> to finish him: pop the missing bone back in, or grab a spare from the chest.', 6, 'r1hold', true); }
     if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
@@ -465,8 +465,8 @@ function updateKing(dt) {
   const k = KS;
   k.t -= dt; k.flinch = Math.max(0, k.flinch - dt * 3); k.whisperFx = Math.max(0, k.whisperFx - dt * 2);
   if (S.mode !== 'fight') return;
-  // round 1's 'King must be whole' hold never stalls the fight: after 20 s he falls anyway, even if the King cannot swing
-  if (S.round === 1 && S.r1HoldAt && H.hp <= 1 && H.hp > 0 && S.t - S.r1HoldAt >= 20) { H.hp = 0; floatText('HE COLLAPSES!', new THREE.Vector3(H.x, 3.4, H.z), '#7dff6a', 44); winRound(); return; }
+  // round 1's 'King must be whole' hold: suspicion is frozen for its first 20 s, then rises again, so a neglected King can still lose round 1
+  if (S.round === 1 && S.r1HoldAt && H.hp <= 1 && H.hp > 0 && S.t - S.r1HoldAt >= 20 && !S.r1Late) { S.r1Late = 1; hint('He is getting <b>suspicious</b> again! Make the King <b>whole</b> to finish him.', 5, 'r1late', true); }
   if (k.ai === 'wait') { if (H.ai !== 'enter') { k.ai = 'recover'; k.t = 0.6; } return; }
   if (k.ai === 'choose') {
     k.chooseT += dt;
@@ -729,7 +729,7 @@ function actionPress() {
     let q;
     if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
     else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#c8ffb8', 36); addGlueBlob(p); }
-    else { q = 0; S.stats.splats++; S.glue += 5; addSus(1.0, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 3) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
+    else { q = 0; S.stats.splats++; S.glue += 5; addSus(1.0, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 3 && S.round >= 2) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
     S.ringPhase = 0; S.beamT = 0.18;
     S.tut.glued = true; clearHint('glue1');
@@ -795,7 +795,6 @@ function updateImp(dt) {
   if (shattered.length && Math.hypot(IS.x - CHEST.x, IS.z - CHEST.z) < 1.6) {
     while (shattered.length && S.carry.length < 2) {
       const p = shattered.shift(); setSpare(p, true); p.cracks = 0; p.g.visible = true; p.state = 'carried'; S.carry.push(p); sfx.catch();
-      floatText(SPARE_NAME[kind(p)] + '!', new THREE.Vector3(CHEST.x, 2, CHEST.z), '#fff1d6', 40);
       clearHint('chest');
       hint('Got a <b>' + SPARE_NAME[kind(p)].toLowerCase() + '</b>! Pop it in by the King: it turns his attack into <b>' + SPARE_FX[kind(p)].name + '</b>', 4, 'pop');
     }
@@ -904,7 +903,7 @@ function retryRound() {
   closeOverlay(); clearHint(); musicStart(); setupRound(true);
 }
 function setupRound(retry) {
-  S.r1Hold = 0; S.r1HoldAt = 0; S.r1HoldMsg = 0; S.bashed = [];
+  S.r1Hold = 0; S.r1HoldAt = 0; S.r1HoldMsg = 0; S.r1Late = 0; S.bashed = [];
   if (!retry) snapRound();
   clearTalk();
   timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round);
@@ -1080,7 +1079,7 @@ function loseTip() {
 function showLose() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   musicStop(); ovShownAt = S.rt;
-  const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'The King ran out of spare bones.';
+  const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'A bone shattered and the chest had no spare left to replace it.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p><p class="tip"><b>Next time:</b> ' + loseTip() + '</p>' + statsHtml() +
     '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts and starts this round fresh.</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
   $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
@@ -1169,8 +1168,8 @@ function updateHud() {
   $('gluePanel').classList.toggle('empty', S.glue < 10);
   if (S.mode === 'fight' && S.glue < 9 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 20) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
   let sp = ''; for (let i = 0; i < Math.min(S.spares, 9); i++) sp += '<i class="bn"></i>'; if (S.spares > 9) sp += ' +' + (S.spares - 9);
-  if (!S.spares) sp = '<b>NONE</b>';
-  { const ch = parts.filter((p) => p.state === 'shattered').length; if (ch) sp += ' <b class="inchest">+' + ch + ' IN CHEST</b>'; }
+  if (!S.spares) sp = '<b>NONE LEFT</b>';
+  { const ch = parts.filter((p) => p.state === 'shattered').length; if (ch) sp += ' <b class="inchest">· ' + ch + ' TO FETCH</b>'; }
   $('spares').innerHTML = sp;
   updateTray();
   // speech bubbles: at most 2 at once; the King and the hero come first, then the newest line
@@ -1214,7 +1213,7 @@ function updateHud() {
   }
   // carry tag
   const ct = markEl('carry', 'tag');
-  if (S.mode === 'fight' && S.carry.length && !nearKing()) { ct.className = 'tag'; ct.style.color = '#ffd23a'; ct.style.fontSize = '15px'; ct.textContent = 'bring it to the King'; placeEl(ct, new THREE.Vector3(IS.x, 2.4 + S.carry.length * 0.6, IS.z)); }
+  if (S.mode === 'fight' && S.carry.length && !nearKing() && !(hintKey === 'pop' && $('hint').style.display === 'block')) { ct.className = 'tag'; ct.style.color = '#ffd23a'; ct.style.fontSize = '15px'; ct.textContent = 'bring it to the King'; placeEl(ct, new THREE.Vector3(IS.x, 2.4 + S.carry.length * 0.6, IS.z)); }
   else if (S.mode === 'fight' && S.carry.length && nearKing()) { ct.className = 'tag'; ct.style.color = '#7dff6a'; ct.style.fontSize = '18px'; ct.textContent = 'SPACE: POP IT IN!'; placeEl(ct, new THREE.Vector3(IS.x, 2.4 + S.carry.length * 0.6, IS.z)); }
   else ct.style.display = 'none';
   // glue ring
