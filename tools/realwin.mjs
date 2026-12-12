@@ -66,7 +66,7 @@ while ((Date.now() - t0) / 1000 < +maxS) {
   }
   await page.waitForTimeout(40);
 }
-L('end: ' + wins + ' wins counted, ' + losses + ' rounds lost');
+L('end: ' + losses + ' rounds lost');
 fs.writeFileSync(out + '/realwin_log.txt', log.join('\n') + '\n');
 await page.screenshot({ path: out + '/' + String(++shots).padStart(2, '0') + '_end.png' });
 await browser.close();
