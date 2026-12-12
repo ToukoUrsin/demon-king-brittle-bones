@@ -451,8 +451,8 @@ function resolveAttack() {
   if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
-  // round 1 teaches the pop: a missing bone must go back in first (for at most 12 s, then he falls anyway)
-  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 8 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length)) {
+  // round 1 teaches the pop: a missing bone must go back in first (suspicion is frozen meanwhile; after 30 s he falls anyway)
+  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 30 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length)) {
     if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
     H.hp = 1; if (!S.r1HoldMsg) { S.r1HoldMsg = 1; $('heroName').textContent = 'ROUND 1 · HE CANNOT FALL WHILE THE KING IS MISSING A BONE'; hint('Almost! The King must be <b>whole</b> to finish him: pop the missing bone back in, or grab a spare from the chest.', 6, 'r1hold', true); }
     if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
@@ -920,7 +920,7 @@ function setupRound(retry) {
   S.sus = Math.min(12, Math.max(0, S.sus * 0.15));
   const noSpare = S.spares < 1 && S.round > 1; if (noSpare) S.spares = 1;
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
-  $('heroName').innerHTML = '<span class="rw">ROUND </span><span class="rs">R</span>' + S.round + ' · <span class="hn">SIR </span>BRANNOC ' + d.title.toUpperCase();
+  $('heroName').innerHTML = S.heroNameHtml = '<span class="rw">ROUND </span><span class="rs">R</span>' + S.round + ' · <span class="hn">SIR </span>BRANNOC ' + d.title.toUpperCase();
   later(2.1, () => say('hero', (S.startAt > 1 && /^Five times/.test(d.intro)) ? "I'm BACK. I've been doing push-ups." : d.intro, 3.2));
   later(3.5, () => say('king', d.king, 3));
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
@@ -971,6 +971,7 @@ function heroLearns() {
 }
 function winRound() {
   if (S.mode !== 'fight') return;
+  if (S.r1HoldMsg && S.heroNameHtml) $('heroName').innerHTML = S.heroNameHtml;
   clearHint(); clearTalk(); S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
   sfx.win(); flash(0.35, '#ffd23a'); banner('ROUND WON!', parts.some((p) => p.state !== 'on') ? 'He ran before he could count the bones.' : pick(['The hero flees!', 'He suspects nothing!', 'Still in one piece!']));
   later(1.5, () => say('hero', pick(LINES.heroFlee), 2.0));
@@ -1019,7 +1020,9 @@ function showTitle() {
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
     (IS_TOUCH ? '<div class="go gobtn">TAP HERE TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
   ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); titleSel = el.dataset.k; showTitle(); }));
-  const go = ov.querySelector('.go'); if (go) go.onclick = () => { audioInit(); startRun(titleSel || 'normal', titleRound); };
+  const go = ov.querySelector('.go'); if (go) go.onclick = (e) => { e.stopPropagation(); audioInit(); startRun(titleSel || 'easy', titleRound); };
+  // a click anywhere on the title that is not a choice starts the run
+  ov.onclick = (e) => { if (S.mode !== 'title' || e.target.closest('.diff, .st, .go, button, a, input')) return; audioInit(); startRun(titleSel || 'easy', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
 }
 let offered = [];
@@ -1032,7 +1035,7 @@ function showCards() {
   const next = roundDef(S.round + 1);
   ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>The Royal Infirmary put him back together and eased every crack.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one gift (<span class="k">1</span><span class="k">2</span><span class="k">3</span> or click)</p><div class="cards">' +
     offered.map((c, i) => '<div class="c" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + (ICON_SVG[c.id] ? '<svg viewBox="0 0 24 24" width="58%" height="58%">' + ICON_SVG[c.id] + '</svg>' : c.icon) + '</div><div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
-  ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => { if (S.rt - ovShownAt >= 0.9 && downAt > ovShownAt) chooseCard(+el.dataset.i); }));
+  ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => { if (downAt <= ovShownAt) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(+el.dataset.i); else setTimeout(() => { if (S.mode === 'cards') chooseCard(+el.dataset.i); }, w * 1000 + 30); }));
 }
 function applyCard(c) {
   S.cardCount[c.id] = (S.cardCount[c.id] || 0) + 1;
@@ -1293,7 +1296,7 @@ addEventListener('keydown', (e) => {
     else ATTACKS.forEach((a, i) => { if (a.keys.includes(e.code)) whisper(i); });
     return;
   }
-  if (m === 'cards') { if (S.rt - ovShownAt < 0.9) return; const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (i >= 0) chooseCard(i % 3); return; }
+  if (m === 'cards') { const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (i < 0) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(i % 3); else setTimeout(() => { if (S.mode === 'cards') chooseCard(i % 3); }, w * 1000 + 30); return; }
   if (m === 'lose' && ov.innerHTML) { if (!ovReady()) return; if (e.code === 'KeyR' || e.code === 'Enter' || e.code === 'Space') retryRound(); else if (e.code === 'KeyN') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
   if (m === 'victory') { if (!ovReady()) return; if (e.code === 'Enter' || e.code === 'Space') goEndless(); else if (e.code === 'Escape') showTitle(); }
 });

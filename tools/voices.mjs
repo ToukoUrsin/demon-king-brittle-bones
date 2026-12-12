@@ -9,7 +9,7 @@ import { LINES, ROUNDS, FILM_LINES } from '../src/content.js';
 const V = {
   king: { voice: 'bm_george', p: 0.78, s: 0.92, fx: ',aecho=0.8:0.6:45:0.22,bass=g=5' },
   hero: { voice: 'am_fenrir', p: 1.04, s: 1.05, fx: '' },
-  minion: { voice: 'am_puck', p: 1.5, s: 1.15, fx: '' },
+  minion: { voice: 'am_puck', p: 1.3, s: 1.08, fx: '' },
   squire: { voice: 'af_nicole', p: 1.22, s: 1.1, fx: '' },
   bard: { voice: 'bm_fable', p: 1.1, s: 1.0, fx: '' },
 };
