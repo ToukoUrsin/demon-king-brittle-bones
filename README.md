@@ -2,7 +2,7 @@
 
 A browser game for MigJam #45 (theme: *Fragile: protect something that can easily break*).
 
-The Demon King is 900 years old and insists on fighting the hero himself. You are his imp: whisper his next attack, glue his cracks on the beat, catch the bones that snap off before they shatter, pop them back in, and hide the mess behind your cape whenever the hero looks.
+The Demon King is 900 years old and insists on fighting the hero himself. You are his imp: whisper his next attack, glue his cracks on the beat, catch the bones that snap off before they shatter, pop them back in, and hide the mess behind your cape whenever the hero looks. One new move per round: round 1 is whisper and catch, glue joins in round 2, hiding in round 3.
 
 ## Play
 - WASD / arrows: run

@@ -606,7 +606,7 @@ function updateHero(dt) {
   if (h.ai === 'idle') {
     h.x = damp(h.x, home, 4, dt);
     h.atkT -= dt; h.lookT -= dt;
-    if (h.lookT <= 0 && S.round === 1 && !S.endless && S.stats.pops === (S.stats0 ? S.stats0.pops || 0 : 0)) h.lookT = 1.5; // round 1: no looks until you have popped a bone back in once
+    if (h.lookT <= 0 && S.round <= 2 && !S.endless) h.lookT = 1.5; // one new move per round: rounds 1-2 have no LOOKs (hiding starts in round 3)
     if (h.lookT <= 0) { h.lookT = rand(...d.look) * (BDS.verseT > 0 ? 0.6 : 1) * (S.learn.soon ? 0.85 : 1); startLook(false); }
     else if (h.atkT <= 0) {
       h.atkT = d.atk * S.diff.heroAtk * rand(0.85, 1.15);
@@ -729,7 +729,7 @@ function actionPress() {
     let q;
     if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
     else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#c8ffb8', 36); addGlueBlob(p); }
-    else { q = 0; S.stats.splats++; S.glue += 5; addSus(1.0, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 3 && S.round >= 2) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
+    else { q = 0; S.stats.splats++; S.glue += 5; addSus(1.0, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 4 && S.round >= 2) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
     S.ringPhase = 0; S.beamT = 0.18;
     S.tut.glued = true; clearHint('glue1');
@@ -811,7 +811,7 @@ function updateImp(dt) {
   if (S.covering && !S.wasCovering) { sfx.cape(); if (rng() < 0.5) say('minion', pick(LINES.minionCover), 1.6); }
   S.wasCovering = S.covering;
   // glue ring timing
-  S.ringTarget = nearKing() && !S.carry.length && !(S.tutRun && S.round === 1) ? glueTarget() : null;
+  S.ringTarget = nearKing() && !S.carry.length && (S.round >= 2 || S.endless) ? glueTarget() : null;
   if (S.ringTarget) { S.ringPhase += dt / (0.85 / (S.learn.offbeat ? 1.12 : 1)); if (S.ringPhase > 1.0) S.ringPhase = 0; }
   else S.ringPhase = 0;
   if (S.ringTarget && !S.tut.glued && !S.tut.glueHint) { S.tut.glueHint = true; hint('Cracks! Press <b>SPACE</b> when the white ring <b>closes on the green ring</b>', 8, 'glue1'); }
@@ -931,7 +931,7 @@ function setupRound(retry) {
   if (S.round > 1) clearHint();
   if (!retry && S.lastLearn) { const lk = S.lastLearn; S.lastLearn = null; later(6.5, () => hint('<b>He learned:</b> ' + LEARN_SHORT[lk](), 4.5, 'learned')); }
   if (noSpare) later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>. Catch everything!', 4, 'spare1'));
-  banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title);
+  { const nw = S.endless ? '' : ({ 1: 'NEW: catch his falling bones', 2: 'NEW: glue cracks on the beat', 3: 'NEW: he LOOKS. Hide the King!' })[S.round]; banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title + (nw ? '<br><b>' + nw + '</b>' : '')); }
   updateTray(true);
 }
 function startRun(diffKey, startAt = 1) {
@@ -1006,7 +1006,7 @@ function bestFor(k) { try { return +(localStorage.getItem('dkbb_best_' + k) || 0
 // ---------- banner ----------
 function banner(big, small) {
   const el = document.createElement('div'); el.className = 'banner'; el.innerHTML = '<div class="b1">' + big + '</div><div class="b2">' + small + '</div>';
-  document.body.appendChild(el); document.body.classList.add('bannerOn'); setTimeout(() => { el.remove(); if (!document.querySelector('.banner')) document.body.classList.remove('bannerOn'); }, 1500);
+  document.body.appendChild(el); document.body.classList.add('bannerOn'); setTimeout(() => { el.remove(); if (!document.querySelector('.banner')) document.body.classList.remove('bannerOn'); }, small.includes('<br>') ? 2400 : 1500);
 }
 // ---------- overlays ----------
 const ov = $('overlay');
@@ -1167,7 +1167,7 @@ function updateHud() {
   $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
   $('gluePanel').classList.toggle('empty', S.glue < 10);
   if (S.mode === 'fight' && S.glue < 9 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 20) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
-  let sp = ''; for (let i = 0; i < Math.min(S.spares, 9); i++) sp += '<i class="bn"></i>'; if (S.spares > 9) sp += ' +' + (S.spares - 9);
+  let sp = ''; for (let i = 0; i < Math.min(S.spares, 4); i++) sp += '<i class="bn"></i>'; if (S.spares > 4) sp += ' +' + (S.spares - 4);
   if (!S.spares) sp = '<b>NONE LEFT</b>';
   { const ch = parts.filter((p) => p.state === 'shattered').length; if (ch) sp += ' <b class="inchest">· ' + ch + ' TO FETCH</b>'; }
   $('spares').innerHTML = sp;

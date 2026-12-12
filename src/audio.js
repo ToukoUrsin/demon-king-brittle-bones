@@ -42,10 +42,10 @@ export async function voiceInit() {
   next(); next(); next();
 }
 // fetch the voice files as bytes at page load (no audio needed yet), decode once audio starts
-const voRaw = {}; let voIdxP = null, voIdx0 = null;
+const voRaw = {}, voRawP = {}; let voIdxP = null, voIdx0 = null;
 function voPrefetch() {
   if (voIdxP) return voIdxP;
-  voIdxP = fetch('./vo/index.json').then((r) => r.json()).then((ix) => { voIdx0 = ix; const first = new Set(ROUNDS.flatMap((d) => ['hero|' + d.intro, 'king|' + d.king]).map((k) => ix[k]).filter(Boolean)); const files = [...first, ...new Set(Object.values(ix))].filter((f, i, a) => a.indexOf(f) === i); let i = 0; const next = async () => { while (i < files.length) { const f = files[i++]; try { voRaw[f] = await (await fetch('./vo/' + f)).arrayBuffer(); } catch (e) {} } }; for (let k = 0; k < 4; k++) next(); return ix; }).catch(() => ({}));
+  voIdxP = fetch('./vo/index.json').then((r) => r.json()).then((ix) => { voIdx0 = ix; const first = new Set(ROUNDS.flatMap((d) => ['hero|' + d.intro, 'king|' + d.king]).map((k) => ix[k]).filter(Boolean)); const files = [...first, ...new Set(Object.values(ix))].filter((f, i, a) => a.indexOf(f) === i); let i = 0; const next = async () => { while (i < files.length) { const f = files[i++]; if (voRawP[f]) continue; voRawP[f] = fetch('./vo/' + f).then((r) => r.arrayBuffer()).then((b) => (voRaw[f] = b)).catch(() => null); await voRawP[f]; } }; for (let k = 0; k < 4; k++) next(); return ix; }).catch(() => ({}));
   return voIdxP;
 }
 if (typeof window !== 'undefined') setTimeout(voPrefetch, 300);
@@ -54,7 +54,7 @@ async function loadVo(f) {
   if (voBuf[f]) return voBuf[f];
   if (voLoading[f]) return voLoading[f];
   voBuf[f] = null;
-  return (voLoading[f] = (async () => { try { const ab = voRaw[f] ? voRaw[f].slice(0) : await (await fetch('./vo/' + f)).arrayBuffer(); voBuf[f] = await new Promise((res, rej) => AC.decodeAudioData(ab, res, rej)); } catch (e) { voBuf[f] = false; }
+  return (voLoading[f] = (async () => { try { if (!voRaw[f] && voRawP[f]) await voRawP[f]; const ab = voRaw[f] ? voRaw[f].slice(0) : await (await fetch('./vo/' + f)).arrayBuffer(); voBuf[f] = await new Promise((res, rej) => AC.decodeAudioData(ab, res, rej)); } catch (e) { voBuf[f] = false; }
     return voBuf[f]; })());
 }
 // level meter on the voice bus (checking hooks only): proves a line reached the speakers' mix
