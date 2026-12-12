@@ -161,6 +161,8 @@ function floatText(text, wp, color = '#fff', size = 52) {
   if (!minor) for (let i = floatsLive.length - 1; i >= 0; i--) if (!floatsLive[i].minor || now - floatsLive[i].t > 0.3) { floatsLive[i].el.remove(); floatsLive.splice(i, 1); }
   for (let i = floatsLive.length - 1; i >= 0; i--) { const f = floatsLive[i]; if (Math.abs(f.x - x) < f.hw + hw && Math.abs(f.y - y) < (f.s + size) * 0.6) { f.el.remove(); floatsLive.splice(i, 1); } }
   for (const b of Object.values(bubbles)) { if (b.until <= S.rt || b.el.style.display === 'none') continue; const r = b.el.getBoundingClientRect(); if (r.width && Math.abs(r.left + r.width / 2 - x) < r.width / 2 + hw && y > r.top - size * 0.6 && y < r.bottom + size * 0.6) { if (size < 40) return; y = r.bottom + size * 0.65; } }
+  // never on the glue ring you are timing
+  { const rg = $('ring'); if (rg && rg.style.display === 'block') { const r = rg.getBoundingClientRect(); if (r.width && x > r.left - hw && x < r.right + hw && y > r.top - size * 0.6 && y < r.bottom + size * 0.6) { if (minor) return; y = r.top - size * 0.7; } } }
   x = clamp(x, hw + 8, W() - hw - 8); y = Math.max(size * 0.6 + (WH() < 500 ? 56 : 84), y);
   { const he = $('hint'); if (he.style.display === 'block') { const hr = he.getBoundingClientRect(); if (hr.width && Math.abs(x - (hr.left + hr.right) / 2) < hr.width / 2 + hw && y > hr.top - size * 0.6 && y < hr.bottom + size * 0.6) y = hr.top > WH() / 2 ? hr.top - size * 0.7 : hr.bottom + size * 0.7; } }
   floatsLive.push({ x, y, hw, s: size, t: now, el: d, minor });
@@ -451,8 +453,8 @@ function resolveAttack() {
   if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
-  // round 1 teaches the pop: a missing bone must go back in first (suspicion is frozen meanwhile; after 30 s he falls anyway)
-  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 30 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length)) {
+  // round 1 teaches the pop: a missing bone must go back in first (suspicion is frozen meanwhile; after 20 s he falls anyway)
+  if (H.hp <= 0 && S.round === 1 && !S.endless && (S.r1Hold || 0) < 20 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length)) {
     if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
     H.hp = 1; if (!S.r1HoldMsg) { S.r1HoldMsg = 1; $('heroName').textContent = 'ROUND 1 · HE CANNOT FALL WHILE THE KING IS MISSING A BONE'; hint('Almost! The King must be <b>whole</b> to finish him: pop the missing bone back in, or grab a spare from the chest.', 6, 'r1hold', true); }
     if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
@@ -463,8 +465,8 @@ function updateKing(dt) {
   const k = KS;
   k.t -= dt; k.flinch = Math.max(0, k.flinch - dt * 3); k.whisperFx = Math.max(0, k.whisperFx - dt * 2);
   if (S.mode !== 'fight') return;
-  // round 1's 'King must be whole' hold never stalls the fight: after 30 s he falls anyway, even if the King cannot swing
-  if (S.round === 1 && S.r1HoldAt && H.hp <= 1 && H.hp > 0 && S.t - S.r1HoldAt >= 30) { H.hp = 0; floatText('HE COLLAPSES!', new THREE.Vector3(H.x, 3.4, H.z), '#7dff6a', 44); winRound(); return; }
+  // round 1's 'King must be whole' hold never stalls the fight: after 20 s he falls anyway, even if the King cannot swing
+  if (S.round === 1 && S.r1HoldAt && H.hp <= 1 && H.hp > 0 && S.t - S.r1HoldAt >= 20) { H.hp = 0; floatText('HE COLLAPSES!', new THREE.Vector3(H.x, 3.4, H.z), '#7dff6a', 44); winRound(); return; }
   if (k.ai === 'wait') { if (H.ai !== 'enter') { k.ai = 'recover'; k.t = 0.6; } return; }
   if (k.ai === 'choose') {
     k.chooseT += dt;
@@ -721,7 +723,7 @@ function actionPress() {
   if (nearKing() && S.ringTarget) {
     if (IS.jamT > 0) { sfx.splat(); return; }
     if (S.glue < 7) { if (S.rt - (S.glueHintAt || -99) > 6) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 2.5, 'glue', true); } sfx.splat(); return; }
-    S.glue = Math.max(0, S.glue - 9);
+    S.glue = Math.max(0, S.glue - 9 * (S.diff.glueUse || 1));
     const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
     const p = S.ringTarget; const wp = partMid(p);
     let q;
@@ -1086,7 +1088,8 @@ function showLose() {
 function showVictory() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   S.mode = 'victory'; musicStop(); sfx.win(); ovShownAt = S.rt;
-  ov.innerHTML = '<div class="card0"><h1>LONG LIVE THE KING!</h1><p>Sir Brannoc hangs up his sword and opens a bakery.<br>The Demon King never found out how close it was. <i>You</i> know.</p>' + statsHtml() +
+  const practice = (S.startAt || 1) > 1;
+  ov.innerHTML = '<div class="card0"><h1>' + (practice ? 'PRACTICE CLEARED!' : 'LONG LIVE THE KING!') + '</h1><p>' + (practice ? 'You started at round ' + S.startAt + '. Sir Brannoc retreats... for now.<br>Start at <b>round 1</b> for the full reign and the real ending.' : 'Sir Brannoc hangs up his sword and opens a bakery.<br>The Demon King never found out how close it was. <i>You</i> know.') + '</p>' + statsHtml() +
     '<p class="sub">Difficulty: ' + S.diff.name + '</p><div><span class="btn" id="bEndless">SPACE · KEEP GOING (ENDLESS)</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div></div>';
   $('bEndless').onclick = () => { if (ovClick()) goEndless(); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
@@ -1153,6 +1156,10 @@ function updateHud() {
     pts.push(new THREE.Vector3(IS.x, 0.4, IS.z));
     if (S.glue < 40) pts.push(new THREE.Vector3(CAUL.x, 0.8, CAUL.z));
     hEl.classList.toggle('top', pts.some((v) => { const [x, y] = scr(v); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 20; }));
+    // a bottom hint sits above the whisper cards, never on them
+    if (!hEl.classList.contains('top')) { const tr = $('tray').getBoundingClientRect(); hEl.style.bottom = ''; const hr = hEl.getBoundingClientRect(); if (tr.height && hr.bottom > tr.top - 6) hEl.style.bottom = (WH() - tr.top + 10) + 'px'; } else hEl.style.bottom = '';
+    // and it fades while the glue ring is under it
+    { const rg = $('ring'); let g = false; if (rg.style.display === 'block') { const a = hEl.getBoundingClientRect(), b = rg.getBoundingClientRect(); g = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; } hEl.classList.toggle('ghost', g); }
   }
   $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
   $('sus').style.width = S.sus + '%';
