@@ -20,7 +20,9 @@ for (let i = 0; i < order.indexOf(diff); i++) await page.keyboard.press('ArrowRi
 await page.waitForTimeout(300); await page.keyboard.press('Space'); await page.waitForTimeout(500);
 const real = await page.evaluate(() => __dk.S.diff.key + ' (' + __dk.S.diff.name + ')');
 if (!real.startsWith(diff)) { console.log('WRONG DIFFICULTY: asked ' + diff + ', game runs ' + real); process.exit(2); }
-L('started from round 1 with real keys, ' + who + ' player, difficulty the game reports: ' + real);
+const startAt = +(process.env.RW_START || 1);
+if (startAt > 1) { await page.evaluate((n) => __dk.round(n), startAt); await page.waitForTimeout(500); }
+L('started from round ' + startAt + (startAt > 1 ? ' (jumped there with the debug hook, so no gifts from earlier rounds)' : '') + ' with real keys, ' + who + ' player, difficulty the game reports: ' + real);
 const held = new Set();
 const hold = async (k, on) => { if (on && !held.has(k)) { held.add(k); await page.keyboard.down(k); } else if (!on && held.has(k)) { held.delete(k); await page.keyboard.up(k); } };
 let lastMode = '', lastRound = 0, losses = 0, wins = 0, shots = 0;
@@ -30,7 +32,7 @@ while ((Date.now() - t0) / 1000 < +maxS) {
     const fl = d.flyers.map((f) => ({ x: f.land.x, z: f.land.z, left: f.T - f.t })).sort((a, b) => a.left - b.left);
     const parts = d.parts.map((p) => ({ n: p.name || p.key || '', state: p.state, c: p.cracks }));
     const ov = (document.getElementById('overlay') || {}).innerText || '';
-    return { mode: S.mode, lr: S.loseReason, round: S.round, endless: S.endless, ix: I.x, iz: I.z, kx: K[0], kz: K[1], fl, carry: S.carry.length, hai: H.ai, cx: H.cover.x, cz: H.cover.z, covering: S.covering,
+    return { mode: S.mode, lr: S.loseReason, gt: S.t, round: S.round, endless: S.endless, ix: I.x, iz: I.z, kx: K[0], kz: K[1], fl, carry: S.carry.length, hai: H.ai, cx: H.cover.x, cz: H.cover.z, covering: S.covering,
       shattered: parts.some((p) => p.state === 'shattered'), missing: parts.some((p) => p.state !== 'on'), glue: S.glue, spares: S.spares, ring: !!S.ringTarget, ph: S.ringPhase, kai: d.KS.ai,
       cards: [...document.querySelectorAll('#tray .wcard')].map((c) => !c.classList.contains('off') && !c.classList.contains('dis') && !c.classList.contains('na')),
       crack: { roar: d.PART.head ? d.PART.head.cracks : 0, swing: Math.min(d.PART.armR.state === 'on' ? d.PART.armR.cracks : 9, d.PART.armL.state === 'on' ? d.PART.armL.cracks : 9), stomp: Math.max(d.PART.legR.cracks, d.PART.legL.cracks) },
@@ -45,7 +47,7 @@ while ((Date.now() - t0) / 1000 < +maxS) {
     if (s.mode === 'lose') losses++;
     lastMode = s.mode; lastRound = s.round;
   }
-  if (/LONG LIVE THE KING/.test(s.ov)) { L('VICTORY after ' + T() + ' s, rounds lost on the way: ' + losses); break; }
+  if (/LONG LIVE THE KING/.test(s.ov)) { L('VICTORY after ' + T() + ' s wall clock (game clock ' + (+s0.gt).toFixed(1) + ' s), rounds lost on the way: ' + losses); break; }
   if (s.mode === 'cards') { for (const k of held) await hold(k, false); await page.waitForTimeout(1400); await page.keyboard.press('Digit1'); await page.waitForTimeout(400); continue; }
   if (s.mode === 'lose') { for (const k of held) await hold(k, false); await page.waitForTimeout(1500); await page.keyboard.press('KeyR'); await page.waitForTimeout(500); continue; }
   if (s.mode !== 'fight') { for (const k of held) await hold(k, false); await page.waitForTimeout(150); continue; }
