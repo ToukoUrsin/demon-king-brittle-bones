@@ -369,7 +369,7 @@ function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeSc
 function addSus(v, why) {
   if (S.mode !== 'fight') return;
   if (v > 0 && S.round === 1 && S.r1HoldAt && H.hp <= 1 && S.t - S.r1HoldAt < 20) return;
-  if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.6 : 1.15) * (1 - 0.06 * (S.lossStreak || 0));
+  if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.6 : S.round >= 8 && !S.endless ? 1.0 : 1.15) * (1 - 0.08 * (S.lossStreak || 0));
   if (v > 0 && why) { const w = (S.why = S.why || {}); const o = w[why]; w[why] = { v: (o && S.rt - o.t < 1.2 ? o.v : 0) + v, t: S.rt }; }
   S.sus = clamp(S.sus + v, 0, 100);
   // round 1: while you are still learning (first 40 s, nothing caught or popped yet) the hero cannot quite put it together
