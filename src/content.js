@@ -1,25 +1,25 @@
 export const DIFFS = {
   easy: { key: 'easy', name: 'APPRENTICE', blurb: 'Bones fall slowly. 5 spare bones. Glue lasts longer.', spares: 5, glueUse: 0.65, fly: 1.45, sus: 0.6, heroAtk: 1.25, heroCrack: 0.75, kingCrack: 0.85, hp: 0.85 },
   normal: { key: 'normal', name: 'MINION', blurb: 'The way the King likes it. 3 spare bones.', spares: 3, fly: 1.3, sus: 0.85, heroAtk: 1, heroCrack: 1, kingCrack: 1, hp: 1.1 },
-  hard: { key: 'hard', name: 'ROYAL PHYSICIAN', blurb: 'Fast bones, sharp hero. 2 spare bones.', spares: 2, fly: 0.95, sus: 1.45, heroAtk: 0.8, heroCrack: 1.3, kingCrack: 1.15, hp: 1.25 },
+  hard: { key: 'hard', name: 'ROYAL PHYSICIAN', blurb: 'Fast bones, sharp hero. 2 spare bones.', spares: 2, fly: 0.9, sus: 1.6, heroAtk: 0.75, heroCrack: 1.4, kingCrack: 1.2, hp: 1.15 },
 };
 
 // Each round the hero comes back with a new title and a new trick.
 export const ROUNDS = [
   { title: 'the Brave', hp: 130, atk: 3.4, crack: 0.45, look: [8, 11], intro: 'Your reign ends today, old man!', king: 'STAND BACK, MINION. I NEED NO HELP.' },
-  { title: 'the Braver', hp: 140, atk: 3.0, crack: 0.5, look: [7, 10], intro: "I'm BACK. I've been doing push-ups.", king: 'YOU AGAIN. HOW ADORABLE.' },
-  { title: 'and His Squire', hp: 155, atk: 2.8, crack: 0.55, look: [7, 10], squire: true, intro: 'I brought a friend. He notices things.', king: 'BRING AN ARMY. I CRUSHED ARMIES.' },
-  { title: 'Who Read A Book About You', hp: 165, atk: 2.6, crack: 0.6, look: [6.5, 9], power: true, intro: "Chapter Four: 'The Dark Lord's Weak Points.'", king: 'LIES. I HAVE NO WEAK POINTS.' },
-  { title: 'and His Bard', hp: 175, atk: 2.5, crack: 0.62, look: [6.5, 9], bard: true, intro: 'Every hero needs a song. Hit it, Pip!', king: 'I HATE MUSIC.' },
-  { title: 'the Twice-Annoyed', hp: 185, atk: 2.3, crack: 0.66, look: [6, 8.5], squire: true, power: true, intro: 'Five times. FIVE. This time I win.', king: 'YOU SAID THAT LAST TUESDAY.' },
-  { title: 'of the Mirror Shield', hp: 195, atk: 2.2, crack: 0.7, look: [5.5, 8], mirror: true, power: true, intro: 'This shield shows me what is BEHIND you.', king: 'ONLY MY MAGNIFICENT CAPE.' },
-  { title: 'the Final (Again)', hp: 210, atk: 2.0, crack: 0.75, look: [5.5, 8], squire: true, bard: true, mirror: true, power: true, intro: 'Last time. I promised my mum.', king: 'COME, THEN. MINION... STAY CLOSE.' },
+  { title: 'the Braver', hp: 150, atk: 3.0, crack: 0.5, look: [7, 10], intro: "I'm BACK. I've been doing push-ups.", king: 'YOU AGAIN. HOW ADORABLE.' },
+  { title: 'and His Squire', hp: 200, atk: 2.8, crack: 0.55, look: [7, 10], squire: true, intro: 'I brought a friend. He notices things.', king: 'BRING AN ARMY. I CRUSHED ARMIES.' },
+  { title: 'Who Read A Book About You', hp: 215, atk: 2.6, crack: 0.6, look: [6.5, 9], power: true, intro: "Chapter Four: 'The Dark Lord's Weak Points.'", king: 'LIES. I HAVE NO WEAK POINTS.' },
+  { title: 'and His Bard', hp: 230, atk: 2.5, crack: 0.62, look: [6.5, 9], bard: true, intro: 'Every hero needs a song. Hit it, Pip!', king: 'I HATE MUSIC.' },
+  { title: 'the Twice-Annoyed', hp: 245, atk: 2.3, crack: 0.66, look: [6, 8.5], squire: true, power: true, intro: 'Five times. FIVE. This time I win.', king: 'YOU SAID THAT LAST TUESDAY.' },
+  { title: 'of the Mirror Shield', hp: 260, atk: 2.2, crack: 0.7, look: [5.5, 8], mirror: true, power: true, intro: 'This shield shows me what is BEHIND you.', king: 'ONLY MY MAGNIFICENT CAPE.' },
+  { title: 'the Final (Again)', hp: 280, atk: 2.0, crack: 0.75, look: [5.5, 8], squire: true, bard: true, mirror: true, power: true, intro: 'Last time. I promised my mum.', king: 'COME, THEN. MINION... STAY CLOSE.' },
 ];
 export function roundDef(n) {
   if (n <= ROUNDS.length) return ROUNDS[n - 1];
   const k = n - ROUNDS.length;
   const endless = ['the Sequel', 'the Unstoppable', 'Who Has No Other Hobbies', 'the Inevitable', 'the Remastered', 'Who Should Really Go Home'];
-  return { title: endless[(k - 1) % endless.length], hp: Math.round(210 * Math.pow(1.12, k)), atk: Math.max(1.4, 2.0 - k * 0.08), crack: 0.75 + k * 0.05, look: [5, 7.5], squire: true, bard: true, mirror: true, power: true, intro: pick(['Did you think I was done?', 'Round ' + n + '. I brought snacks.', 'My therapist says I should stop. NO.']), king: 'AGAIN?!' };
+  return { title: endless[(k - 1) % endless.length], hp: Math.round(280 * Math.pow(1.12, k)), atk: Math.max(1.4, 2.0 - k * 0.08), crack: 0.75 + k * 0.05, look: [5, 7.5], squire: true, bard: true, mirror: true, power: true, intro: pick(['Did you think I was done?', 'Round ' + n + '. I brought snacks.', 'My therapist says I should stop. NO.']), king: 'AGAIN?!' };
 }
 
 export const ATTACKS = [

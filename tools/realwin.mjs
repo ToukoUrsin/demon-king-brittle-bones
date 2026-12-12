@@ -1,9 +1,11 @@
 // Real-input run from round 1 to the end: every action is a real key press (WASD, 1/2/3, SPACE, SHIFT, R, 1 on the gift screen).
 // The debug hooks are used only to READ positions (where the bone will land, where the gold circle is), like a player's eyes.
-// node tools/realwin.mjs URL [easy|normal|hard] [maxSeconds] [outdir]
+// node tools/realwin.mjs URL [easy|normal|hard] [maxSeconds] [outdir] [perfect|human]
+// perfect: acts on what it sees at once and times SPACE exactly. human: acts on what it saw 0.3 s ago and misses the beat by up to about 60 ms.
 import { chromium } from 'playwright';
 import fs from 'fs';
-const [url, diff = 'easy', maxS = '900', out = 'capture/out/realwin'] = process.argv.slice(2);
+const [url, diff = 'easy', maxS = '900', out = 'capture/out/realwin', who = 'perfect'] = process.argv.slice(2);
+const HUMAN = who === 'human'; const past = [];
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
@@ -13,12 +15,12 @@ const t0 = Date.now(); const T = () => ((Date.now() - t0) / 1000).toFixed(1); co
 const L = (s) => { log.push(T() + ' ' + s); console.log(T() + ' ' + s); };
 await page.click('.diff[data-k="' + diff + '"]'); await page.waitForTimeout(300);
 if (await page.evaluate(() => __dk.state().mode) === 'title') await page.keyboard.press('Space');
-L('started ' + diff + ' from round 1 with real keys');
+L('started ' + diff + ' from round 1 with real keys, ' + who + ' player');
 const held = new Set();
 const hold = async (k, on) => { if (on && !held.has(k)) { held.add(k); await page.keyboard.down(k); } else if (!on && held.has(k)) { held.delete(k); await page.keyboard.up(k); } };
 let lastMode = '', lastRound = 0, losses = 0, wins = 0, shots = 0;
 while ((Date.now() - t0) / 1000 < +maxS) {
-  const s = await page.evaluate(() => {
+  const s0 = await page.evaluate(() => {
     const d = __dk, S = d.S, H = d.H, I = d.IS, K = d.world().K;
     const fl = d.flyers.map((f) => ({ x: f.land.x, z: f.land.z, left: f.T - f.t })).sort((a, b) => a.left - b.left);
     const parts = d.parts.map((p) => ({ n: p.name || p.key || '', state: p.state, c: p.cracks }));
@@ -30,6 +32,8 @@ while ((Date.now() - t0) / 1000 < +maxS) {
       sq: d.SQS.on && d.SQS.stunT <= 0 && d.SQS.ai === 'point' ? [d.SQS.x, d.SQS.z] : null, bd: d.BDS.on && d.BDS.stunT <= 0 && d.BDS.verseT > 0 ? [d.BDS.x, d.BDS.z] : null,
       chest: [-6.9 + 1.2, 0.2 + 0.6], caul: [-6.0 + 1.1, 3.2], ov: ov.slice(0, 160) };
   });
+  past.push([Date.now(), s0]); while (past.length > 1 && Date.now() - past[1][0] >= 300) past.shift();
+  const s = HUMAN && s0.mode === 'fight' && past[0][1].mode === 'fight' && past[0][1].round === s0.round ? Object.assign({}, past[0][1], { mode: s0.mode, ov: s0.ov, ring: s0.ring, ph: s0.ph + (Math.random() - 0.5) * 0.12, kai: past[0][1].kai }) : s0;
   if (s.mode !== lastMode || s.round !== lastRound) {
     L('mode ' + s.mode + ' round ' + s.round + (s.ov ? ' | ' + s.ov.replace(/\s+/g, ' ').slice(0, 120) : ''));
     if (s.mode === 'cards' || s.mode === 'won' || s.mode === 'victory' || s.mode === 'lose') { await page.screenshot({ path: out + '/' + String(++shots).padStart(2, '0') + '_' + s.mode + '_r' + s.round + '.png' }); }

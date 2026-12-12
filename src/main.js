@@ -143,7 +143,12 @@ function say(who, text, dur, force) {
   let b = bubbles[who];
   if (!b) { const el = document.createElement('div'); el.className = 'bubble ' + who; worldEl.appendChild(el); b = bubbles[who] = { el, until: 0, shown: -9, q: null }; }
   // a line stays up long enough to read: a newer line from the same speaker waits its turn
-  if (!force && b.until > S.rt && S.rt - b.shown < 1.5 && b.el.textContent !== text) { b.q = [text, dur]; return; }
+  if (!force && b.until > S.rt && S.rt - b.shown < 1.5 && b.el.textContent !== text) { if (!b.q) b.qT = S.rt; b.q = [text, dur]; return; }
+  // in a fight only one speech bubble at a time: a new speaker waits until the last line was readable, then takes over
+  if (!force && S.mode === 'fight') {
+    if (Object.entries(bubbles).some(([w, o]) => w !== who && o.until > S.rt && S.rt - o.shown < 1.3)) { if (!b.q) b.qT = S.rt; b.q = [text, dur]; return; }
+    for (const [w, o] of Object.entries(bubbles)) if (w !== who && o.until > S.rt) o.until = S.rt;
+  }
   b.q = null; b.shown = S.rt;
   b.el.textContent = text;
   const vd = sayQuiet && !force ? 0 : voice(who, text);
@@ -1016,6 +1021,8 @@ function banner(big, small) {
 const ov = $('overlay');
 function closeOverlay() { ov.innerHTML = ''; }
 let titleSel = null, titleRound = 1;
+// the first click on the title only focuses the game (itch.io needs a click into the frame); it never changes the difficulty
+let titleTouched = false; addEventListener('keydown', () => { titleTouched = true; }, true);
 function showTitle() {
   setMood(1); S.mode = 'title'; $('hud').classList.add('hidden');
   if (!titleSel) titleSel = (bestFor('normal') || bestFor('hard')) ? 'normal' : 'easy';
@@ -1026,7 +1033,7 @@ function showTitle() {
     (IS_TOUCH ? '<p class="keys">stick: run · cards: whisper his attack · GLUE/POP button: glue and pop · DASH</p>' : '<p class="keys"><b>WASD</b> run · <b>1 2 3</b> whisper his attack · <b>SPACE</b> glue and pop · <b>SHIFT</b> dash</p>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
     (IS_TOUCH ? '<div class="go gobtn">TAP HERE TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
-  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (titleSel === el.dataset.k) { startRun(titleSel, titleRound); return; } titleSel = el.dataset.k; showTitle(); }));
+  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { if (!titleTouched) { titleTouched = true; audioInit(); return; } audioInit(); if (titleSel === el.dataset.k) { startRun(titleSel, titleRound); return; } titleSel = el.dataset.k; showTitle(); }));
   const go = ov.querySelector('.go'); if (go) go.onclick = (e) => { e.stopPropagation(); audioInit(); startRun(titleSel || 'easy', titleRound); };
   // a click anywhere on the title that is not a choice starts the run
   ov.onclick = (e) => { if (S.mode !== 'title' || e.target.closest('.diff, .st, .go, button, a, input')) return; audioInit(); startRun(titleSel || 'easy', titleRound); };
@@ -1182,7 +1189,8 @@ function updateHud() {
   for (const who in bubbles) {
     const b = bubbles[who];
     if (muted.has(who)) { b.el.style.display = 'none'; continue; }
-    if (b.q && (S.rt - b.shown >= 1.5 || S.rt > b.until)) { const [qt, qd] = b.q; b.q = null; say(who, qt, qd); }
+    if (b.q && S.rt - (b.qT ?? S.rt) > 3) b.q = null; // a line that waited too long is dropped
+    if (b.q && (S.rt - b.shown >= 1.5 || S.rt > b.until)) { const [qt, qd] = b.q, qT = b.qT; b.q = null; say(who, qt, qd); if (b.q) b.qT = qT; }
     if (S.rt > b.until || ov.innerHTML) { b.el.style.display = 'none'; continue; }
     b.el.style.display = '';
     placeEl(b.el, speakerPos[who](), b.el.offsetHeight + Math.max(WH() < 500 ? 66 : 96, ($('top').getBoundingClientRect().bottom || 0) + 8), (($('tray').getBoundingClientRect().top || WH()) - 8));
