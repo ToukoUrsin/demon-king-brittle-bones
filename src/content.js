@@ -1,7 +1,7 @@
 export const DIFFS = {
   easy: { key: 'easy', name: 'APPRENTICE', blurb: 'Bones fall slowly. 5 spare bones. Glue lasts longer.', spares: 5, glueUse: 0.65, fly: 1.45, sus: 0.6, heroAtk: 1.25, heroCrack: 0.75, kingCrack: 0.85, hp: 0.85 },
-  normal: { key: 'normal', name: 'MINION', blurb: 'The way the King likes it. 3 spare bones.', spares: 3, fly: 1.3, sus: 0.85, heroAtk: 1, heroCrack: 1, kingCrack: 1, hp: 1 },
-  hard: { key: 'hard', name: 'ROYAL PHYSICIAN', blurb: 'Fast bones, sharp hero. 2 spare bones.', spares: 2, fly: 1.0, sus: 1.3, heroAtk: 0.85, heroCrack: 1.2, kingCrack: 1.1, hp: 1.1 },
+  normal: { key: 'normal', name: 'MINION', blurb: 'The way the King likes it. 3 spare bones.', spares: 3, fly: 1.3, sus: 0.85, heroAtk: 1, heroCrack: 1, kingCrack: 1, hp: 1.1 },
+  hard: { key: 'hard', name: 'ROYAL PHYSICIAN', blurb: 'Fast bones, sharp hero. 2 spare bones.', spares: 2, fly: 0.95, sus: 1.45, heroAtk: 0.8, heroCrack: 1.3, kingCrack: 1.15, hp: 1.25 },
 };
 
 // Each round the hero comes back with a new title and a new trick.
