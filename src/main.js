@@ -463,6 +463,8 @@ function updateKing(dt) {
   const k = KS;
   k.t -= dt; k.flinch = Math.max(0, k.flinch - dt * 3); k.whisperFx = Math.max(0, k.whisperFx - dt * 2);
   if (S.mode !== 'fight') return;
+  // round 1's 'King must be whole' hold never stalls the fight: after 30 s he falls anyway, even if the King cannot swing
+  if (S.round === 1 && S.r1HoldAt && H.hp <= 1 && H.hp > 0 && S.t - S.r1HoldAt >= 30) { H.hp = 0; floatText('HE COLLAPSES!', new THREE.Vector3(H.x, 3.4, H.z), '#7dff6a', 44); winRound(); return; }
   if (k.ai === 'wait') { if (H.ai !== 'enter') { k.ai = 'recover'; k.t = 0.6; } return; }
   if (k.ai === 'choose') {
     k.chooseT += dt;
@@ -1033,8 +1035,9 @@ function showCards() {
   offered = [];
   while (offered.length < 3 && pool.length) offered.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
   const next = roundDef(S.round + 1);
-  ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>The Royal Infirmary put him back together and eased every crack.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one gift (<span class="k">1</span><span class="k">2</span><span class="k">3</span> or click)</p><div class="cards">' +
+  ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>The Royal Infirmary put him back together and eased every crack.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one gift (<span class="k">1</span><span class="k">2</span><span class="k">3</span>, <span class="k">←</span><span class="k">→</span> + <span class="k">SPACE</span>, or click)</p><div class="cards">' +
     offered.map((c, i) => '<div class="c" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + (ICON_SVG[c.id] ? '<svg viewBox="0 0 24 24" width="58%" height="58%">' + ICON_SVG[c.id] + '</svg>' : c.icon) + '</div><div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
+  S.giftSel = 0; markGift();
   ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => { if (downAt <= ovShownAt) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(+el.dataset.i); else setTimeout(() => { if (S.mode === 'cards') chooseCard(+el.dataset.i); }, w * 1000 + 30); }));
 }
 function applyCard(c) {
@@ -1054,6 +1057,7 @@ function applyCard(c) {
     case 'nap': m.nap = true; S.glueMax *= 1.2; S.glue = S.glueMax; break;
   }
 }
+function markGift() { ov.querySelectorAll('.cards .c').forEach((el, i) => el.classList.toggle('sel', i === S.giftSel)); }
 function chooseCard(i) {
   if (S.mode !== 'cards' || !offered[i]) return;
   applyCard(offered[i]); sfx.card();
@@ -1067,11 +1071,15 @@ let ovShownAt = 0;
 let downAt = -99; addEventListener('pointerdown', () => { downAt = S.rt; }, true);
 const ovReady = () => S.rt - ovShownAt > 1.2;
 const ovClick = () => ovReady() && downAt > ovShownAt;
+function loseTip() {
+  const t = S.loseReason === 'sus' ? (S.stats.blocks < 1 ? 'when a <b>?</b> pops up over the hero he is about to <b>LOOK</b>: run into the <b>gold circle</b> so your cape hides the King.' : 'glue cracks as soon as they show (SPACE as the white ring closes on the green one) and pop missing bones back fast: cracks and gaps make him suspicious.') : 'a falling bone lands on the <b>red X</b>: stand on it to catch it, then press <b>SPACE</b> next to the King to pop it back in.';
+  return IS_TOUCH ? t.replace(/press <b>SPACE<\/b>/g, 'tap <b>GLUE/POP</b>').replace('(SPACE as', '(GLUE/POP as') : t;
+}
 function showLose() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   musicStop(); ovShownAt = S.rt;
   const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'The King ran out of spare bones.';
-  ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p>' + statsHtml() +
+  ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p><p class="tip"><b>Next time:</b> ' + loseTip() + '</p>' + statsHtml() +
     '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts and starts this round fresh.</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
   $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
@@ -1155,6 +1163,7 @@ function updateHud() {
   if (S.mode === 'fight' && S.glue < 9 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 20) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
   let sp = ''; for (let i = 0; i < Math.min(S.spares, 9); i++) sp += '<i class="bn"></i>'; if (S.spares > 9) sp += ' +' + (S.spares - 9);
   if (!S.spares) sp = '<b>NONE</b>';
+  { const ch = parts.filter((p) => p.state === 'shattered').length; if (ch) sp += ' <b class="inchest">+' + ch + ' IN CHEST</b>'; }
   $('spares').innerHTML = sp;
   updateTray();
   // speech bubbles: at most 2 at once; the King and the hero come first, then the newest line
@@ -1166,7 +1175,7 @@ function updateHud() {
     if (b.q && (S.rt - b.shown >= 1.5 || S.rt > b.until)) { const [qt, qd] = b.q; b.q = null; say(who, qt, qd); }
     if (S.rt > b.until || ov.innerHTML) { b.el.style.display = 'none'; continue; }
     b.el.style.display = '';
-    placeEl(b.el, speakerPos[who](), b.el.offsetHeight + Math.max(WH() < 500 ? 66 : 96, ($('hud').getBoundingClientRect().bottom || 0) + 8), (($('tray').getBoundingClientRect().top || WH()) - 8));
+    placeEl(b.el, speakerPos[who](), b.el.offsetHeight + Math.max(WH() < 500 ? 66 : 96, ($('top').getBoundingClientRect().bottom || 0) + 8), (($('tray').getBoundingClientRect().top || WH()) - 8));
   }
   // keep speech bubbles from covering each other: push the later one up
   const vis = Object.values(bubbles).filter((b) => b.el.style.display !== 'none' && S.rt <= b.until).map((b) => ({ el: b.el, x: parseFloat(b.el.style.left), y: parseFloat(b.el.style.top), w: b.el.offsetWidth, h: b.el.offsetHeight }));
@@ -1296,7 +1305,7 @@ addEventListener('keydown', (e) => {
     else ATTACKS.forEach((a, i) => { if (a.keys.includes(e.code)) whisper(i); });
     return;
   }
-  if (m === 'cards') { const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (i < 0) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(i % 3); else setTimeout(() => { if (S.mode === 'cards') chooseCard(i % 3); }, w * 1000 + 30); return; }
+  if (m === 'cards') { if (['ArrowLeft', 'KeyA', 'ArrowUp', 'KeyW'].includes(e.code)) { S.giftSel = Math.max(0, (S.giftSel || 0) - 1); markGift(); return; } if (['ArrowRight', 'KeyD', 'ArrowDown', 'KeyS'].includes(e.code)) { S.giftSel = Math.min(offered.length - 1, (S.giftSel || 0) + 1); markGift(); return; } let i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') i = S.giftSel || 0; if (i < 0) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(i % 3); else setTimeout(() => { if (S.mode === 'cards') chooseCard(i % 3); }, w * 1000 + 30); return; }
   if (m === 'lose' && ov.innerHTML) { if (!ovReady()) return; if (e.code === 'KeyR' || e.code === 'Enter' || e.code === 'Space') retryRound(); else if (e.code === 'KeyN') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
   if (m === 'victory') { if (!ovReady()) return; if (e.code === 'Enter' || e.code === 'Space') goEndless(); else if (e.code === 'Escape') showTitle(); }
 });
