@@ -180,7 +180,7 @@ function hint(html, dur = 4, key, urgent) {
   const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; el.className = urgent ? 'urgent' : ''; hintRect = null;
   hintKey = key || html; hintUntil = S.rt + dur;
 }
-function clearHint(key) { if (!key || hintKey === key) { $('hint').style.display = 'none'; hintKey = ''; } }
+function clearHint(key) { if (!key) hintPending = null; if (!key || hintKey === key) { $('hint').style.display = 'none'; hintKey = ''; } }
 function flash(op = 0.5, col = '#fff') { const f = $('flash'); f.style.background = col; f.style.transition = 'none'; f.style.opacity = op; requestAnimationFrame(() => { f.style.transition = 'opacity .35s'; f.style.opacity = 0; }); }
 
 // ---------- state ----------
@@ -324,7 +324,7 @@ function shatter(p) {
   S.spares--;
   if (H.stunT <= 0) addSus(10 * S.diff.sus, 'shatter');
   if (!S.tut.shatter) { S.tut.shatter = true; hint(LINES.shatter[kind(p)] + ' <b>(left, by the throne)</b>', 6, 'chest', true); }
-  else hint('Bone shattered! <b>Spare</b> from the chest: ' + S.spares + ' left', 3, 'chest');
+  else hint('Bone shattered! Grab a <b>spare</b> from the chest' + (S.spares ? '.' : ': it holds your <b>last</b> spare bone!'), 3, 'chest');
 }
 
 function burst(wp, n = 14, big) {
@@ -415,7 +415,7 @@ function resolveAttack() {
   if (S.learn.guard === a.key) { dmg *= 0.5; later(0.25, () => floatText('SHIELDED!', new THREE.Vector3(H.x, 3.9, H.z), '#9fd0ff', 36)); }
   if (KS.self) { dmg *= 0.5; floatText('SLOPPY!', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#ffb36a', 30); }
   // a King in one piece hits hard; a missing or badly cracked bone makes him weak (protecting him is how you win)
-  const whole = kingWhole(); dmg *= 0.3 + 0.7 * whole;
+  const whole = kingWhole(); dmg *= S.round === 1 ? 0.6 + 0.4 * whole : 0.3 + 0.7 * whole;
   if (whole < 0.75 && !KS.self) { floatText('WEAK HIT', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#c8b8ff', 28); if (!S.tut.weakHint && S.round >= 2) { S.tut.weakHint = true; hint('A broken King hits <b>weakly</b>. Glue his cracks and pop his bones back in to hit hard.', 4, 'weak'); } }
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
@@ -690,7 +690,7 @@ function animateHero(dt) {
 }
 
 // ---------- the imp (you) ----------
-function nearKing() { return Math.hypot(IS.x - KX, IS.z - KZ) < 2.7; }
+function nearKing() { return Math.hypot(IS.x - (KX + 0.4), IS.z - KZ) < 3.0; }
 function inCover() {
   const r = 0.95 * S.mods.capeR;
   return Math.hypot(IS.x - H.cover.x, IS.z - H.cover.z) < r;
@@ -955,6 +955,8 @@ const WHY_TXT = { look: 'he SEES cracks or a missing bone!', passive: 'cracks sh
 function heroLearns() {
   const s = S.stats, z = S.stats0 || {}; const d = (k) => (s[k] || 0) - (z[k] || 0);
   const top = ATTACKS.map((a) => [a, d('w_' + a.key)]).sort((x, y) => y[1] - x[1])[0];
+  // the shield follows your habit: mix your whispers and he drops it
+  let dropped = false; if (S.learn.guard && (top[0].key !== S.learn.guard || top[1] < 5)) { S.learn.guard = null; dropped = true; }
   const opts = [
     ['guard', top[1], 5, (n) => 'you whispered ' + top[0].name + ' ' + n + ' times, so now his shield blocks half of it. Mix it up!', top[0].key],
     ['soon', d('pops'), 2, (n) => 'you popped ' + n + (n === 1 ? ' bone' : ' bones') + ' back in, so now he looks again sooner.'],
@@ -963,6 +965,7 @@ function heroLearns() {
     ['offbeat', d('perfects'), 2, (n) => 'you landed ' + n + ' perfect glue dabs, so now he hums off-beat and the glue beat is faster.'],
     ['duck', d('bonks'), 1, (n) => 'you bonked his friends ' + n + ' times, so now his squire ducks faster.'],
   ].filter((o) => !S.learn[o[0]] && o[1] >= o[2]).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
+  if (!opts.length && dropped) return 'nothing. You mixed your whispers, so he dropped his shield trick.';
   if (!opts.length) return pick(['nothing he can use. He wrote it all down anyway.', 'nothing new. He blames his helmet.', 'nothing. He is very annoyed about it.']);
   S.learn[opts[0][0]] = opts[0][4] || true; S.lastLearn = opts[0][0]; return opts[0][3](opts[0][1]);
 }
