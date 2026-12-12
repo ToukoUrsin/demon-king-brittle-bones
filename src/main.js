@@ -909,6 +909,8 @@ function retryRound() {
   for (const f of flyers) f.marker.visible = false; flyers.length = 0;
   parts.forEach((p, i) => { attachPart(p, true); clearGlue(p); setSpare(p, s.parts[i].spare); p.cracks = s.parts[i].cracks; if (s.parts[i].state !== 'on') p.state = s.parts[i].state; });
   S.retries = (S.retries || 0) + 1;
+  // losing the same round again: the Royal Infirmary slips you a spare and the hero comes back a little weaker
+  S.lossStreak = Math.min(3, (S.lossStreak || 0) + 1); S.spares += 1;
   closeOverlay(); clearHint(); musicStart(); setupRound(true);
 }
 function setupRound(retry) {
@@ -917,7 +919,8 @@ function setupRound(retry) {
   clearTalk();
   timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round);
   const d = H.def = roundDef(S.round);
-  H.hpMax = H.hp = Math.round(d.hp * S.diff.hp);
+  if (!retry) S.lossStreak = 0;
+  H.hpMax = H.hp = Math.round(d.hp * S.diff.hp * (1 - 0.1 * (S.lossStreak || 0)));
   H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lastStunAt = -99; H.lookN = 0; H.n = 0; H.flash = 0; H.burn = 0;
   HE.rig.rotation.set(0, 0, 0);
   chooseCover();
@@ -1092,7 +1095,7 @@ function showLose() {
   musicStop(); ovShownAt = S.rt;
   const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'A bone shattered and the chest had no spare left to replace it.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p><p class="tip"><b>Next time:</b> ' + loseTip() + '</p>' + statsHtml() +
-    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts and starts this round fresh.</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
+    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts, adds a spare bone and sends a slightly weaker hero.</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
   $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
 function showVictory() {
