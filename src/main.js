@@ -81,7 +81,7 @@ const HE = buildHero(); scene.add(HE.hero); HE.hero.rotation.y = Math.PI;
 const IM = buildImp(); scene.add(IM.imp); IM.imp.scale.setScalar(1.2);
 // x-ray: where the King or the throne hides the imp, he shows as a flat green shape
 {
-  const xm = new THREE.MeshBasicMaterial({ color: 0x5fd84a, depthWrite: false, depthFunc: THREE.GreaterDepth });
+  const xm = new THREE.MeshBasicMaterial({ color: 0x7dff5a, transparent: true, opacity: 0.38, depthWrite: false, depthFunc: THREE.GreaterDepth });
   const ms = []; IM.imp.traverse((m) => { if (m.isMesh) ms.push(m); });
   for (const m of ms) { m.renderOrder = 10; const x = new THREE.Mesh(m.geometry, xm); x.renderOrder = 5; x.userData.xray = true; m.add(x); }
 }
@@ -281,7 +281,7 @@ function snapPart(p, src) {
   const k = kind(p);
   later(0.15, () => { if (S.mode === 'fight') say('minion', LINES.minionSnap[k]); });
   later(0.9, () => { if (S.mode === 'fight' && p.state !== 'on') say('king', pick(LINES.kingSnap[k])); });
-  if (!S.tut.catchHint) { S.tut.catchHint = true; hint('<b>SNAP!</b> Run to the red <b>X</b> and catch the bone before it hits the floor!', 4, 'catch', true); }
+  if (!S.tut.catchHint) { S.tut.catchHint = true; hint('<b>SNAP!</b> Run to the red <b>X</b> and catch the bone before it hits the floor!' + (S.round === 1 ? ' A missing bone makes the hero <b>suspicious</b> (top bar).' : ''), S.round === 1 ? 5.5 : 4, 'catch', true); }
   // round 1: the hero always turns round soon after the first snap, so hiding matters from the start
   if (S.round === 1 && first) later(6.5, () => { if (S.mode === 'fight' && H.ai === 'idle' && !S.tut.popped) H.lookT = Math.min(H.lookT, 0.3); });
 }
@@ -367,6 +367,8 @@ function addSus(v, why) {
   S.sus = clamp(S.sus + v, 0, 100);
   // round 1: while you are still learning (first 40 s, nothing caught or popped yet) the hero cannot quite put it together
   if (S.round === 1 && S.t - (S.roundStartT || 0) < 40 && !(S.stats.catches - (S.stats0?.catches || 0)) && !(S.stats.pops - (S.stats0?.pops || 0))) S.sus = Math.min(S.sus, 80);
+  // round 1 cannot be lost to suspicion in its first minute
+  if (S.round === 1 && !S.endless && S.t - (S.roundStartT || 0) < 60) S.sus = Math.min(S.sus, 85);
   if (S.sus >= 100) lose('sus');
 }
 
@@ -676,7 +678,7 @@ function animateHero(dt) {
   if (walking) h.walk += dt * 10;
   HE.legs[0].rotation.z = walking ? Math.sin(h.walk) * 0.5 : 0; HE.legs[1].rotation.z = walking ? -Math.sin(h.walk) * 0.5 : 0;
   let arm = 0.3 + Math.sin(S.rt * 3) * 0.1, shield = 0.2, lean = 0, headY = 0;
-  if (h.ai === 'windup') { arm = h.power ? 3.6 : 3.2; lean = -0.1; }
+  if (h.ai === 'windup') { arm = h.power ? 4.05 : 3.85; lean = -0.12; }
   if (h.ai === 'lunge') { arm = 1.0; lean = 0.25; }
   if (h.ai === 'stagger') { lean = -0.3; }
   if (h.ai === 'stun') { lean = -0.15 + Math.sin(S.rt * 8) * 0.1; arm = -0.2; shield = -0.2; HE.headG.rotation.x = Math.sin(S.rt * 6) * 0.3; } else HE.headG.rotation.x = 0;
@@ -684,6 +686,8 @@ function animateHero(dt) {
   if (h.ai === 'enter' && S.round > 1) arm = 2.6 + Math.sin(S.rt * 9) * 0.3;
   HE.armS.rotation.z = damp(HE.armS.rotation.z, arm, h.ai === 'lunge' ? 26 : 10, dt);
   HE.armH.rotation.z = damp(HE.armH.rotation.z, shield, 8, dt);
+  // a raised sword leans out, away from his own head
+  HE.armS.rotation.x = damp(HE.armS.rotation.x, h.ai === 'windup' || (h.ai === 'enter' && S.round > 1) ? -0.45 : 0, 10, dt);
   HE.torso.rotation.z = damp(HE.torso.rotation.z, lean, 10, dt);
   HE.headG.rotation.y = headY;
   HE.mirror.visible = !!(h.def && h.def.mirror);
@@ -729,7 +733,7 @@ function actionPress() {
     let q;
     if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
     else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#c8ffb8', 36); addGlueBlob(p); }
-    else { q = 0; S.stats.splats++; S.glue += 5; addSus(1.0, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 4 && S.round >= 2) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 40); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
+    else { q = 0; S.stats.splats++; S.glue += 5; addSus(1.0, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 4 && S.round >= 2) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 34); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
     if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
     S.ringPhase = 0; S.beamT = 0.18;
     S.tut.glued = true; clearHint('glue1');
@@ -929,7 +933,7 @@ function setupRound(retry) {
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
   if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
   if (S.round > 1) clearHint();
-  if (!retry && S.lastLearn) { const lk = S.lastLearn; S.lastLearn = null; later(6.5, () => hint('<b>He learned:</b> ' + LEARN_SHORT[lk](), 4.5, 'learned')); }
+  if (!retry && S.lastLearn) S.lastLearn = null;
   if (noSpare) later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>. Catch everything!', 4, 'spare1'));
   { const nw = S.endless ? '' : ({ 1: 'NEW: catch his falling bones', 2: 'NEW: glue cracks on the beat', 3: 'NEW: he LOOKS. Hide the King!' })[S.round]; banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title + (nw ? '<br><b>' + nw + '</b>' : '')); }
   updateTray(true);
@@ -964,7 +968,7 @@ function heroLearns() {
     ['guard', top[1], 5, (n) => 'you whispered ' + top[0].name + ' ' + n + ' times, so now his shield blocks half of it. Mix it up!', top[0].key],
     ['soon', d('pops'), 2, (n) => 'you popped ' + n + (n === 1 ? ' bone' : ' bones') + ' back in, so now he looks again sooner.'],
     ['peek', d('blocks'), 1, (n) => 'your cape blocked his look ' + (n === 1 ? 'once' : n + ' times') + ', so now he peeks twice.'],
-    ['far', d('catches'), 1, (n) => 'you caught ' + (n === 1 ? 'a bone' : n + ' bones') + ', so now he hits harder and bones fly farther.'],
+    ['far', d('catches'), 1, (n) => 'bones vanished in mid-air ' + (n === 1 ? 'once' : n + ' times') + '. He blames the wind, so now he swings harder and they fly farther.'],
     ['offbeat', d('perfects'), 2, (n) => 'you landed ' + n + ' perfect glue dabs, so now he hums off-beat and the glue beat is faster.'],
     ['duck', d('bonks'), 1, (n) => 'you bonked his friends ' + n + ' times, so now his squire ducks faster.'],
   ].filter((o) => !S.learn[o[0]] && o[1] >= o[2]).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
@@ -1022,7 +1026,7 @@ function showTitle() {
     (IS_TOUCH ? '<p class="keys">stick: run · cards: whisper his attack · GLUE/POP button: glue and pop · DASH</p>' : '<p class="keys"><b>WASD</b> run · <b>1 2 3</b> whisper his attack · <b>SPACE</b> glue and pop · <b>SHIFT</b> dash</p>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
     (IS_TOUCH ? '<div class="go gobtn">TAP HERE TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
-  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); titleSel = el.dataset.k; showTitle(); }));
+  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (titleSel === el.dataset.k) { startRun(titleSel, titleRound); return; } titleSel = el.dataset.k; showTitle(); }));
   const go = ov.querySelector('.go'); if (go) go.onclick = (e) => { e.stopPropagation(); audioInit(); startRun(titleSel || 'easy', titleRound); };
   // a click anywhere on the title that is not a choice starts the run
   ov.onclick = (e) => { if (S.mode !== 'title' || e.target.closest('.diff, .st, .go, button, a, input')) return; audioInit(); startRun(titleSel || 'easy', titleRound); };
@@ -1073,7 +1077,7 @@ let downAt = -99; addEventListener('pointerdown', () => { downAt = S.rt; }, true
 const ovReady = () => S.rt - ovShownAt > 1.2;
 const ovClick = () => ovReady() && downAt > ovShownAt;
 function loseTip() {
-  const t = S.loseReason === 'sus' ? (S.stats.blocks < 1 ? 'when a <b>?</b> pops up over the hero he is about to <b>LOOK</b>: run into the <b>gold circle</b> so your cape hides the King.' : 'glue cracks as soon as they show (SPACE as the white ring closes on the green one) and pop missing bones back fast: cracks and gaps make him suspicious.') : 'a falling bone lands on the <b>red X</b>: stand on it to catch it, then press <b>SPACE</b> next to the King to pop it back in.';
+  const t = S.loseReason === 'sus' && S.round <= 2 && !S.endless ? 'catch every falling bone at the <b>red X</b> and pop it straight back in: a missing bone makes him suspicious, faster the longer it is gone.' : S.loseReason === 'sus' ? (S.stats.blocks < 1 ? 'when a <b>?</b> pops up over the hero he is about to <b>LOOK</b>: run into the <b>gold circle</b> so your cape hides the King.' : 'glue cracks as soon as they show (SPACE as the white ring closes on the green one) and pop missing bones back fast: cracks and gaps make him suspicious.') : 'a falling bone lands on the <b>red X</b>: stand on it to catch it, then press <b>SPACE</b> next to the King to pop it back in.';
   return IS_TOUCH ? t.replace(/press <b>SPACE<\/b>/g, 'tap <b>GLUE/POP</b>').replace('(SPACE as', '(GLUE/POP as') : t;
 }
 function showLose() {
@@ -1142,7 +1146,7 @@ function updateTray(force) {
 // ---------- HUD ----------
 let hintRect = null;
 function updateHud() {
-  if (S.mode === 'fight') { const early = S.round === 1 && S.rt - (S.roundAt || 0) < 10; chest.sign.visible = early || parts.some((p) => p.state === 'shattered'); cauldron.sign.visible = early || S.glue < 40; } else { chest.sign.visible = cauldron.sign.visible = S.mode === 'title'; }
+  if (S.mode === 'fight') { const early = S.round === 1 && S.rt - (S.roundAt || 0) < 10; chest.sign.visible = early || parts.some((p) => p.state === 'shattered'); cauldron.sign.visible = (S.round >= 2 || S.endless) && ((S.round === 2 && S.rt - (S.roundAt || 0) < 10) || S.glue < 40); } else { chest.sign.visible = cauldron.sign.visible = S.mode === 'title'; }
   // the hint never hides what you need to see: it fades when the gold circle, a landing X or the imp is under it
   const hEl = $('hint');
   // a hint that is no longer true goes away
@@ -1237,9 +1241,10 @@ function animateWorld(dt) {
   // cover circle and gaze
   const fighting = S.mode === 'fight' && H.ai !== 'enter';
   const looking = fighting && (H.ai === 'look' || H.ai === 'look-tell');
-  coverRing.visible = coverFill.visible = fighting;
+  coverRing.visible = coverFill.visible = fighting && (S.round >= 3 || S.endless);
+  { const ht = markEl('hide', 'tag'); if (looking && !S.covering) { ht.className = 'tag'; ht.style.color = '#ffd23a'; ht.style.fontSize = '18px'; ht.textContent = 'HIDE HERE'; placeEl(ht, new THREE.Vector3(H.cover.x, 0.5, H.cover.z)); } else ht.style.display = 'none'; }
   coverRing.position.set(H.cover.x, 0.04, H.cover.z); coverFill.position.set(H.cover.x, 0.035, H.cover.z);
-  const cr = S.mods.capeR || 1; coverRing.scale.setScalar(cr * (looking ? 1 + 0.08 * Math.sin(S.rt * 14) : 1)); coverFill.scale.setScalar(cr);
+  const cr = S.mods.capeR || 1; coverRing.scale.setScalar(cr * (looking ? 1.05 + 0.12 * Math.sin(S.rt * 14) : 1)); coverFill.scale.setScalar(cr);
   coverRing.material.opacity = looking ? 0.95 : 0.28; coverFill.material.opacity = looking ? (S.covering ? 0.45 : 0.25) : 0.08;
   if (looking) {
     const eye = new THREE.Vector3(H.x - 0.3, 2.35 * heroScale(), H.z);
