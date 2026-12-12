@@ -7,7 +7,7 @@ import fs from 'fs';
 const [url, diff = 'easy', maxS = '900', out = 'capture/out/realwin', who = 'perfect'] = process.argv.slice(2);
 const HUMAN = who === 'human'; const past = [];
 fs.mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const browser = process.env.RW_CDP ? await chromium.connectOverCDP(process.env.RW_CDP) : await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
 await page.goto(url + (url.includes('?') ? '&' : '?') + 'debug=dk45');
 await page.waitForFunction(() => window.__dk, null, { timeout: 60000 }); await page.waitForTimeout(1500);
