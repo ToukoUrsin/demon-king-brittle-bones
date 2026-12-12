@@ -76,7 +76,7 @@ body.selfc #hint{transform:translate(-50%,-30px)}
 .st{padding:3px 10px;border:2px solid #4a2a80;border-radius:8px;background:#2a1450;cursor:pointer;font-weight:700}
 .st.sel,.st:hover{border-color:#ffd23a;color:#ffd23a}
 #tray.dim{opacity:.45}
-#btns{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;pointer-events:auto}
+#btns{position:absolute;right:10px;bottom:58px;display:flex;gap:8px;pointer-events:auto}
 #btns button{width:42px;height:42px;border-radius:10px;border:3px solid #120624;background:rgba(20,8,40,.85);color:#fff;font-weight:900;font-size:18px;cursor:pointer}
 #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:auto;color:#fff}
 #overlay:empty{display:none}
@@ -176,3 +176,6 @@ body.selfc #hint.top{transform:translateX(-50%)}
 .cards .c.sel{outline:4px solid #ffd23a;outline-offset:2px;transform:translateY(-6px)}
 .inchest{color:#ffd23a}
 @media (max-height:500px){#hint.top{top:84px;left:auto;right:112px;transform:none;max-width:36vw}body.selfc #hint.top{transform:none}}
+
+#gluePanel.r1>.lbl:first-child,#gluePanel.r1>.bar{display:none}
+#sparesLbl{white-space:normal}

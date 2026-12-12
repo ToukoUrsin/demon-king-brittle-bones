@@ -463,8 +463,9 @@ function resolveAttack() {
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
   // round 1 teaches the pop: a missing bone must go back in first (suspicion is frozen meanwhile; after 20 s he falls anyway)
-  if (H.hp <= 0 && S.round === 1 && !S.endless && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length || parts.some((p) => p.state === 'shattered'))) {
+  if (H.hp <= 0 && S.round === 1 && !S.endless && S.t - (S.r1HoldAt || S.t) < 25 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length || parts.some((p) => p.state === 'shattered'))) {
     if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
+    if (S.spares <= 0 && !S.carry.length && !flyers.length && parts.some((p) => p.state === 'shattered') && !S.r1Gift) { S.r1Gift = 1; S.spares = 1; later(1.2, () => hint('The Royal Infirmary slid <b>one spare bone</b> into the chest. Grab it and pop it in!', 5, 'r1gift', true)); }
     H.hp = 1; if (!S.r1HoldMsg) { S.r1HoldMsg = 1; $('heroName').textContent = 'ROUND 1 · HE CANNOT FALL WHILE THE KING IS MISSING A BONE'; hint('Almost! The King must be <b>whole</b> to finish him: pop the missing bone back in, or grab a spare from the chest.', 6, 'r1hold', true); }
     if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
   }
@@ -916,7 +917,7 @@ function retryRound() {
   closeOverlay(); clearHint(); musicStart(); setupRound(true);
 }
 function setupRound(retry) {
-  S.r1Hold = 0; S.r1HoldAt = 0; S.r1HoldMsg = 0; S.r1Late = 0; S.bashed = [];
+  S.r1Hold = 0; S.r1HoldAt = 0; S.r1HoldMsg = 0; S.r1Late = 0; S.r1Gift = 0; S.bashed = [];
   if (!retry) snapRound();
   clearTalk();
   timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round);
@@ -1093,7 +1094,7 @@ function loseTip() {
 function showLose() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   musicStop(); ovShownAt = S.rt;
-  const why = S.loseReason === 'sus' ? 'Sir Brannoc noticed the King is held together with glue.' : 'A bone shattered and the chest had no spare left to replace it.';
+  const why = S.loseReason === 'sus' ? (S.round === 1 && !S.endless ? 'Sir Brannoc noticed the King has bones missing.' : 'Sir Brannoc noticed the King is held together with glue.') : 'A bone shattered and the chest had no spare left to replace it.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p><p class="tip"><b>Next time:</b> ' + loseTip() + '</p>' + statsHtml() +
     '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts, adds a spare bone and sends a slightly weaker, less watchful hero (more each time you lose).</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
   $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
@@ -1180,6 +1181,7 @@ function updateHud() {
   { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
   $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
   $('gluePanel').classList.toggle('empty', S.glue < 10);
+  $('gluePanel').classList.toggle('r1', S.round === 1 && !S.endless);
   if (S.mode === 'fight' && S.glue < 9 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 20) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
   let sp = ''; for (let i = 0; i < Math.min(S.spares, 4); i++) sp += '<i class="bn"></i>'; if (S.spares > 4) sp += ' +' + (S.spares - 4);
   if (!S.spares) sp = '<b>NONE LEFT</b>';
@@ -1223,7 +1225,7 @@ function updateHud() {
   // catch tags over landing markers
   for (let i = 0; i < 3; i++) {
     const t = markEl('catch' + i, 'tag'); const f = flyers[i];
-    if (f && S.mode === 'fight') { t.className = 'tag'; t.style.fontSize = '18px'; t.textContent = 'CATCH ' + kind(f.p).toUpperCase() + '!'; const nearProp = Math.hypot(f.land.x - CAUL.x, f.land.z - CAUL.z) < 2.2 || Math.hypot(f.land.x - CHEST.x, f.land.z - CHEST.z) < 2.2; placeEl(t, f.land.clone().add(new THREE.Vector3(0, nearProp ? 2.6 : 0.5, 0))); }
+    if (f && S.mode === 'fight') { t.className = 'tag'; t.style.fontSize = '18px'; t.textContent = 'CATCH ' + kind(f.p).toUpperCase() + '!'; const nearProp = Math.hypot(f.land.x - CAUL.x, f.land.z - CAUL.z) < 2.2 || Math.hypot(f.land.x - CHEST.x, f.land.z - CHEST.z) < 2.2; const stack = flyers.slice(0, i).filter((o) => Math.hypot(o.land.x - f.land.x, o.land.z - f.land.z) < 1.6).length; placeEl(t, f.land.clone().add(new THREE.Vector3(0, (nearProp ? 2.6 : 0.5) + stack * 0.9, 0))); }
     else t.style.display = 'none';
   }
   // carry tag
@@ -1327,6 +1329,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') { titleSel = order[Math.max(0, order.indexOf(titleSel) - 1)]; showTitle(); }
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') { titleSel = order[Math.min(2, order.indexOf(titleSel) + 1)]; showTitle(); }
         else if (e.code === 'Space' || e.code === 'Enter') startRun(titleSel, titleRound);
+    else if (e.code === 'KeyR') { const rs = [1, 3, 5, 7]; titleRound = rs[(rs.indexOf(titleRound) + 1) % rs.length]; showTitle(); }
     return;
   }
   if (m === 'fight') {
