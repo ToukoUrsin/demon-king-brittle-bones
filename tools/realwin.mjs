@@ -13,9 +13,14 @@ await page.goto(url + (url.includes('?') ? '&' : '?') + 'debug=dk45');
 await page.waitForFunction(() => window.__dk, null, { timeout: 60000 }); await page.waitForTimeout(1500);
 const t0 = Date.now(); const T = () => ((Date.now() - t0) / 1000).toFixed(1); const log = [];
 const L = (s) => { log.push(T() + ' ' + s); console.log(T() + ' ' + s); };
-await page.click('.diff[data-k="' + diff + '"]'); await page.waitForTimeout(300);
-if (await page.evaluate(() => __dk.state().mode) === 'title') await page.keyboard.press('Space');
-L('started ' + diff + ' from round 1 with real keys, ' + who + ' player');
+// pick the difficulty with the arrow keys (as a keyboard player does), start with SPACE, then check what the game really runs
+const order = ['easy', 'normal', 'hard'];
+for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+for (let i = 0; i < order.indexOf(diff); i++) await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(300); await page.keyboard.press('Space'); await page.waitForTimeout(500);
+const real = await page.evaluate(() => __dk.S.diff.key + ' (' + __dk.S.diff.name + ')');
+if (!real.startsWith(diff)) { console.log('WRONG DIFFICULTY: asked ' + diff + ', game runs ' + real); process.exit(2); }
+L('started from round 1 with real keys, ' + who + ' player, difficulty the game reports: ' + real);
 const held = new Set();
 const hold = async (k, on) => { if (on && !held.has(k)) { held.add(k); await page.keyboard.down(k); } else if (!on && held.has(k)) { held.delete(k); await page.keyboard.up(k); } };
 let lastMode = '', lastRound = 0, losses = 0, wins = 0, shots = 0;
@@ -25,7 +30,7 @@ while ((Date.now() - t0) / 1000 < +maxS) {
     const fl = d.flyers.map((f) => ({ x: f.land.x, z: f.land.z, left: f.T - f.t })).sort((a, b) => a.left - b.left);
     const parts = d.parts.map((p) => ({ n: p.name || p.key || '', state: p.state, c: p.cracks }));
     const ov = (document.getElementById('overlay') || {}).innerText || '';
-    return { mode: S.mode, round: S.round, endless: S.endless, ix: I.x, iz: I.z, kx: K[0], kz: K[1], fl, carry: S.carry.length, hai: H.ai, cx: H.cover.x, cz: H.cover.z, covering: S.covering,
+    return { mode: S.mode, lr: S.loseReason, round: S.round, endless: S.endless, ix: I.x, iz: I.z, kx: K[0], kz: K[1], fl, carry: S.carry.length, hai: H.ai, cx: H.cover.x, cz: H.cover.z, covering: S.covering,
       shattered: parts.some((p) => p.state === 'shattered'), missing: parts.some((p) => p.state !== 'on'), glue: S.glue, spares: S.spares, ring: !!S.ringTarget, ph: S.ringPhase, kai: d.KS.ai,
       cards: [...document.querySelectorAll('#tray .wcard')].map((c) => !c.classList.contains('off') && !c.classList.contains('dis') && !c.classList.contains('na')),
       crack: { roar: d.PART.head ? d.PART.head.cracks : 0, swing: Math.min(d.PART.armR.state === 'on' ? d.PART.armR.cracks : 9, d.PART.armL.state === 'on' ? d.PART.armL.cracks : 9), stomp: Math.max(d.PART.legR.cracks, d.PART.legL.cracks) },
@@ -35,7 +40,7 @@ while ((Date.now() - t0) / 1000 < +maxS) {
   past.push([Date.now(), s0]); while (past.length > 1 && Date.now() - past[1][0] >= 300) past.shift();
   const s = HUMAN && s0.mode === 'fight' && past[0][1].mode === 'fight' && past[0][1].round === s0.round ? Object.assign({}, past[0][1], { mode: s0.mode, ov: s0.ov, ring: s0.ring, ph: s0.ph + (Math.random() - 0.5) * 0.12, kai: past[0][1].kai }) : s0;
   if (s.mode !== lastMode || s.round !== lastRound) {
-    L('mode ' + s.mode + ' round ' + s.round + (s.ov ? ' | ' + s.ov.replace(/\s+/g, ' ').slice(0, 120) : ''));
+    L('mode ' + s.mode + ' round ' + s.round + (s.mode === 'lose' ? ' reason ' + s0.lr : '') + (s.ov ? ' | ' + s.ov.replace(/\s+/g, ' ').slice(0, 120) : ''));
     if (s.mode === 'cards' || s.mode === 'won' || s.mode === 'victory' || s.mode === 'lose') { await page.screenshot({ path: out + '/' + String(++shots).padStart(2, '0') + '_' + s.mode + '_r' + s.round + '.png' }); }
     if (s.mode === 'lose') losses++;
     lastMode = s.mode; lastRound = s.round;

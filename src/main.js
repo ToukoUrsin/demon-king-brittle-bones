@@ -146,7 +146,9 @@ function say(who, text, dur, force) {
   if (!force && b.until > S.rt && S.rt - b.shown < 1.5 && b.el.textContent !== text) { if (!b.q) b.qT = S.rt; b.q = [text, dur]; return; }
   // in a fight only one speech bubble at a time: a new speaker waits until the last line was readable, then takes over
   if (!force && S.mode === 'fight') {
-    if (Object.entries(bubbles).some(([w, o]) => w !== who && o.until > S.rt && S.rt - o.shown < 1.3)) { if (!b.q) b.qT = S.rt; b.q = [text, dur]; return; }
+    // the squire pointing at a crack and the imp's own warnings matter for play: they take over at once
+    const urgent = who === 'squire' || who === 'minion';
+    if (!urgent && Object.entries(bubbles).some(([w, o]) => w !== who && o.until > S.rt && S.rt - o.shown < 1.3)) { if (!b.q) b.qT = S.rt; b.q = [text, dur]; return; }
     for (const [w, o] of Object.entries(bubbles)) if (w !== who && o.until > S.rt) o.until = S.rt;
   }
   b.q = null; b.shown = S.rt;
@@ -910,7 +912,7 @@ function retryRound() {
   parts.forEach((p, i) => { attachPart(p, true); clearGlue(p); setSpare(p, s.parts[i].spare); p.cracks = s.parts[i].cracks; if (s.parts[i].state !== 'on') p.state = s.parts[i].state; });
   S.retries = (S.retries || 0) + 1;
   // losing the same round again: the Royal Infirmary slips you a spare and the hero comes back a little weaker
-  S.lossStreak = Math.min(3, (S.lossStreak || 0) + 1); S.spares += 1;
+  S.lossStreak = Math.min(5, (S.lossStreak || 0) + 1); S.spares += 1;
   closeOverlay(); clearHint(); musicStart(); setupRound(true);
 }
 function setupRound(retry) {
@@ -1024,11 +1026,9 @@ function banner(big, small) {
 const ov = $('overlay');
 function closeOverlay() { ov.innerHTML = ''; }
 let titleSel = null, titleRound = 1;
-// the first click on the title only focuses the game (itch.io needs a click into the frame); it never changes the difficulty
-let titleTouched = false; addEventListener('keydown', () => { titleTouched = true; }, true);
 function showTitle() {
   setMood(1); S.mode = 'title'; $('hud').classList.add('hidden');
-  if (!titleSel) titleSel = (bestFor('normal') || bestFor('hard')) ? 'normal' : 'easy';
+  if (!titleSel) titleSel = (bestFor('easy') >= 8 || bestFor('normal') || bestFor('hard')) ? 'normal' : 'easy';
   const dcard = (k) => { const d = DIFFS[k]; const b = bestFor(k); return '<div class="diff ' + (k === titleSel ? 'sel' : '') + '" data-k="' + k + '"><div class="n">' + d.name + '</div><div class="t">' + d.blurb + '</div>' + (b ? '<div class="best">Best: ' + b + (b === 1 ? ' round won' : ' rounds won') + (b >= 8 ? ' ★' : '') + '</div>' : '') + '</div>'; };
   ov.innerHTML = '<div class="card0"><h1>THE DEMON KING<br>HAS BRITTLE BONES</h1>' +
     '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Keep him in one piece, and never let the hero notice.</p>' +
@@ -1036,7 +1036,7 @@ function showTitle() {
     (IS_TOUCH ? '<p class="keys">stick: run · cards: whisper his attack · GLUE/POP button: glue and pop · DASH</p>' : '<p class="keys"><b>WASD</b> run · <b>1 2 3</b> whisper his attack · <b>SPACE</b> glue and pop · <b>SHIFT</b> dash</p>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
     (IS_TOUCH ? '<div class="go gobtn">TAP HERE TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
-  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { if (!titleTouched) { titleTouched = true; audioInit(); return; } audioInit(); if (titleSel === el.dataset.k) { startRun(titleSel, titleRound); return; } titleSel = el.dataset.k; showTitle(); }));
+  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (titleSel === el.dataset.k) { startRun(titleSel, titleRound); return; } titleSel = el.dataset.k; showTitle(); }));
   const go = ov.querySelector('.go'); if (go) go.onclick = (e) => { e.stopPropagation(); audioInit(); startRun(titleSel || 'easy', titleRound); };
   // a click anywhere on the title that is not a choice starts the run
   ov.onclick = (e) => { if (S.mode !== 'title' || e.target.closest('.diff, .st, .go, button, a, input')) return; audioInit(); startRun(titleSel || 'easy', titleRound); };
@@ -1241,6 +1241,14 @@ function updateHud() {
     const c = ring.querySelector('.closing'); c.style.transform = 'scale(' + Math.max(0.15, s) + ')';
     const near = Math.abs(S.ringPhase - 0.82) < 0.07; c.style.borderColor = near ? '#7dff6a' : '#fff';
   } else ring.style.display = 'none';
+  // world labels never pile up: a lower-priority label that would overlap a catch marker, the ring, the hero's ? or a floating word is left out
+  {
+    const rr = (el) => (el && el.style.display !== 'none' && el.offsetParent !== null ? el.getBoundingClientRect() : null);
+    const keep = [];
+    for (const el of [marks.catch0, marks.catch1, marks.catch2, marks.hero, ring]) { const r = rr(el); if (r && r.width) keep.push(r); }
+    for (const f of floatsLive) { const r = f.el.getBoundingClientRect(); if (r.width) keep.push(r); }
+    for (const id of ['power', 'hide', 'carry']) { const el = marks[id]; const r = rr(el); if (!r || !r.width) continue; if (keep.some((k) => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 2 && r.bottom > k.top - 2)) el.style.display = 'none'; else keep.push(r); }
+  }
   if (hintPending && S.rt - hintShownAt >= 1.8) { const hp = hintPending; hintPending = null; hintKey = ''; hint(hp[0], hp[1], hp[2], hp[3]); }
   if (hintKey && S.rt > hintUntil) clearHint();
 }

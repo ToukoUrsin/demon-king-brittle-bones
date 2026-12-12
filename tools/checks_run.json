@@ -6,7 +6,7 @@
  "steps": [
   [
    "eval",
-   "JSON.stringify((()=>{ __dk.manual(true); const seen=new Set(); const grab=()=>document.querySelectorAll('.bubble').forEach(b=>{ if(b.textContent && getComputedStyle(b).opacity>0.5) seen.add(b.className.replace('bubble ','')+': '+b.textContent)}); __dk.start('normal'); __dk.seed(11); __dk.round(3); __dk.crack('armR', 2.5); for(let i=0;i<40;i++){ __dk.sim(0.5); __dk.advance(0.1,10); grab(); } return [...seen].filter(s=>s.startsWith('squire')); })())"
+   "JSON.stringify((()=>{ __dk.manual(true); const seen=new Set(); const grab=()=>document.querySelectorAll('.bubble').forEach(b=>{ if(b.textContent && getComputedStyle(b).opacity>0.5) seen.add(b.className.replace('bubble ','')+': '+b.textContent)}); __dk.start('normal'); __dk.seed(11); __dk.round(3); __dk.crack('armR', 2.5); for(let i=0;i<400;i++){ __dk.advance(0.1,10); grab(); } return [...seen].filter(s=>s.startsWith('squire')); })())"
   ],
   [
    "eval",
