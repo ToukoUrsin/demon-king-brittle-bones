@@ -877,7 +877,7 @@ function drawCones(dt) {
 }
 
 // ---------- Calcium Golem (relic) ----------
-const GO = { on: false, x: -6, z: 2.6, cd: 4, carry: null, f: null, g: new THREE.Group(), walk: 0 };
+const GO = { on: false, x: -1.4, z: 2.6, cd: 4, carry: null, f: null, g: new THREE.Group(), walk: 0 };
 {
   const bm = M(0xeadfc8), dk = M(0x5a4a3a);
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.6, 0.4), bm); body.position.y = 0.75; GO.g.add(body);
@@ -891,15 +891,15 @@ const GO = { on: false, x: -6, z: 2.6, cd: 4, carry: null, f: null, g: new THREE
 function updateGolem(dt) {
   if (!GO.on || S.mode !== 'fight') return;
   GO.cd -= dt;
-  let tx = -6, tz = 2.6;
+  let tx = -1.4, tz = 2.6;
   if (GO.carry) { tx = KX + 1.3; tz = 1.0; }
   else if (GO.f && flyers.includes(GO.f)) { tx = GO.f.land.x; tz = GO.f.land.z; }
   else {
     GO.f = null;
-    if (GO.cd <= 0) GO.f = flyers.find((f) => (S.carry.length || Math.hypot(f.land.x - IS.x, f.land.z - IS.z) > 3.2) && Math.hypot(f.land.x - GO.x, f.land.z - GO.z) / 4.2 < f.T - f.t + 0.25) || null;
+    if (GO.cd <= 0) GO.f = flyers.find((f) => (S.carry.length || Math.hypot(f.land.x - IS.x, f.land.z - IS.z) > 3.2) && Math.hypot(f.land.x - GO.x, f.land.z - GO.z) / 5 < f.T - f.t + 0.35) || null;
   }
   const dx = tx - GO.x, dz = tz - GO.z, d = Math.hypot(dx, dz);
-  if (d > 0.1) { const sp = Math.min(4.2, d / dt); GO.x += (dx / d) * sp * dt; GO.z += (dz / d) * sp * dt; GO.walk += dt * 12; GO.g.rotation.y = Math.atan2(-dz, dx); }
+  if (d > 0.1) { const sp = Math.min(5, d / dt); GO.x += (dx / d) * sp * dt; GO.z += (dz / d) * sp * dt; GO.walk += dt * 12; GO.g.rotation.y = Math.atan2(-dz, dx); }
   if (GO.f && !GO.carry && flyers.includes(GO.f)) {
     const p = GO.f.p; if (p.vel.y < 0 && p.g.position.y < 2.2 && Math.hypot(p.g.position.x - GO.x, p.g.position.z - GO.z) < 0.95) {
       const i = flyers.indexOf(GO.f); GO.f.marker.visible = false; flyers.splice(i, 1); p.state = 'carried'; GO.carry = p; GO.f = null; GO.cd = 12; S.stats.golem++; sfx.catch();
@@ -991,7 +991,7 @@ function setupRound(retry) {
   BDS.on = !!d.bard; BDS.stunT = 0; BDS.verseT = 0; BDS.t = rand(6, 8);
   for (const f of flyers) { f.marker.visible = false; if (f.p.state === 'flying') { f.p.state = 'shattered'; f.p.g.visible = false; } } flyers.length = 0;
   for (const o of thrown) { o.p.state = 'shattered'; o.p.g.visible = false; } thrown.length = 0;
-  if (GO.carry) { GO.carry.state = 'shattered'; GO.carry = null; } GO.f = null; GO.x = -6; GO.z = 2.6; GO.cd = 4;
+  if (GO.carry) { GO.carry.state = 'shattered'; GO.carry = null; } GO.f = null; GO.x = -1.4; GO.z = 2.6; GO.cd = 4;
   // between rounds the Royal Infirmary puts him back together
   for (const p of parts) { if (p.state !== 'on') { attachPart(p, true); p.cracks = 0; } else p.cracks = Math.max(0, p.cracks - 1); }
   S.carry = []; IS.x = KX - 1.8; IS.z = 1.9; IS.vx = IS.vz = 0;
