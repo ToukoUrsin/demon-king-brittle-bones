@@ -149,6 +149,7 @@ function updateWaves(dt) {
 // landing markers pool
 function makeMarker() {
   const g = new THREE.Group();
+  { const back = new THREE.Mesh(new THREE.CircleGeometry(0.85, 32), B(0x12081f, { transparent: true, opacity: 0.6, depthWrite: false })); back.rotation.x = -Math.PI / 2; back.position.y = -0.005; g.add(back); }
   const r = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 32), B(0xff3a3a, { transparent: true, opacity: 0.9, depthWrite: false })); r.rotation.x = -Math.PI / 2; g.add(r);
   const x1 = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.16), B(0xff3a3a, { transparent: true, depthWrite: false })); x1.rotation.set(-Math.PI / 2, 0, Math.PI / 4); g.add(x1);
   const x2 = x1.clone(); x2.rotation.z = -Math.PI / 4; g.add(x2);
@@ -264,7 +265,7 @@ function attachPart(p, silent) {
 function shieldBash() {
   if (S.mode !== 'fight' || H.ai === 'flee' || H.ai === 'enter' || H.ai === 'noticed') return;
   const p = weightedPart(attachedParts()); if (!p) return;
-  floatText('SHIELD BASH!', new THREE.Vector3(H.x, 3.6, H.z), '#ffb36a', 40); sfx.heroHit(); S.shake = Math.max(S.shake, 0.4); KS.flinch = 1;
+  floatText('SHIELD BASH!', new THREE.Vector3(H.x, 4.6, H.z), '#ffb36a', 30); sfx.heroHit(); S.shake = Math.max(S.shake, 0.4); KS.flinch = 1;
   p.cracks = Math.max(p.cracks, S.mods.maxC); S.quietSnap = true; crackPart(p, 0.01, 'hero'); S.quietSnap = false;
   if (!S.tut.bashHint) { S.tut.bashHint = true; hint('<b>Shield bash!</b> A bone flew off: catch it at the red X, then pop it back in.', 4, 'bash', true); }
 }
@@ -355,7 +356,7 @@ function updateFlyers(dt) {
     p.g.rotation.x += p.spin.x * dt; p.g.rotation.y += p.spin.y * dt; p.g.rotation.z += p.spin.z * dt;
     const k = clamp(f.t / f.T, 0, 1);
     f.marker.userData.shrink.scale.setScalar(lerp(2.2, 0.75, k));
-    f.marker.children[0].material.opacity = 0.6 + 0.4 * Math.sin(S.rt * 20);
+    f.marker.children[1].material.opacity = 0.6 + 0.4 * Math.sin(S.rt * 20);
     // catch: the imp is under it while it comes down (one bone at a time)
     const dx = p.g.position.x - IS.x, dz = p.g.position.z - IS.z;
     const catchR = 0.95 * S.mods.magnet;
@@ -363,7 +364,7 @@ function updateFlyers(dt) {
     if (p.g.position.y <= 0.25 || f.t > f.T + 0.4) {
       f.marker.visible = false; flyers.splice(i, 1);
       // round 1, before your first catch: the bone bounces back up instead of shattering
-      if (S.mode === 'fight' && S.round === 1 && !S.endless && !S.tut.caught && (S.r1Bounces = (S.r1Bounces || 0) + 1) <= 3) { const wp = p.g.position.clone(); wp.y = 0.4; sfx.bonk(); floatText('BOING!', wp.clone().add(new THREE.Vector3(0, 0.8, 0)), '#ffe14a', 44); const T = 1.6 / S.mods.fall; const [tx, tz] = landingSpot(T, wp); launch(p, wp, T, tx, tz); hint('Catch it: stand on the red <b>X</b>!', 3, 'catch', true); continue; }
+      if (S.mode === 'fight' && S.round === 1 && !S.endless && !S.tut.caught && (S.r1Bounces = (S.r1Bounces || 0) + 1) <= 3) { const wp = p.g.position.clone(); wp.y = 0.4; sfx.bonk(); floatText('BOING!', wp.clone().add(new THREE.Vector3(0, 2.2, 0)), '#ffe14a', 32); const T = 1.6 / S.mods.fall; const [tx, tz] = landingSpot(T, wp); launch(p, wp, T, tx, tz); hint('Catch it: stand on the red <b>X</b>!', 3, 'catch', true); continue; }
       shatter(p);
     }
   }
@@ -391,7 +392,7 @@ function sendSpare(p) {
   const [tx, tz] = landingSpot(T, wp);
   launch(p, wp, T, tx, tz);
   sfx.snap(); burst(wp, 8);
-  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.8, 1.6, 0)), '#ffd9a0', 40);
+  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.4, 2.6, 0)), '#ffd9a0', 32);
   if (!S.tut.spareHint) { S.tut.spareHint = true; hint('A <b>spare</b> from the chest. Catch it!', 3.5, 'catch', true); }
 }
 
@@ -565,7 +566,7 @@ function hitWith(o) {
   if (o.target === 'hero' && heroTargetable()) {
     const skull = S.mods.relic.skull && o.by !== 'king';
     let dmg = o.by === 'king' ? 22 * S.mods.kingDmg : 14 * S.mods.throwDmg * (skull ? (head ? 4 : 2) : 1) * (S.learn.helmet ? 0.7 : 1);
-    floatText(o.by === 'king' ? 'ARM-ERANG!' : skull && head ? 'SKULL CANNON!' : 'BONK!', at.clone().add(new THREE.Vector3(0, 1.2, 0)), '#ffd23a', 56);
+    floatText(o.by === 'king' ? 'ARM-ERANG!' : skull && head ? 'SKULL CANNON!' : 'BONK!', at.clone().add(new THREE.Vector3(0, 2.0, 0)), '#ffd23a', 40);
     if (o.by !== 'king') S.stats.hits++;
     if (S.mods.relic.hot && o.by !== 'king') { H.burn = 3; floatText('HOT!', at.clone().add(new THREE.Vector3(0.6, 2, 0)), '#ff7a2a', 34); }
     later(0.3, () => { if (S.mode === 'fight') say('hero', pick(LINES.heroBonked), 1.8); });
@@ -1243,7 +1244,8 @@ function updateHud() {
     for (const v of vis) { const r = v.el.getBoundingClientRect(); for (const [o, below] of obs) { if (!o.width || !(r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)) continue; if (WH() < 500 && o === obs[0][0] && obs[0][1]) { const lx = o.left - v.w / 2 - 6, rx = o.right + v.w / 2 + 6; const nx = lx - v.w / 2 >= 4 ? lx : rx + v.w / 2 <= W() - 4 ? rx : null; if (nx !== null) { v.x = nx; v.el.style.left = nx + 'px'; break; } } const ny = below || v.y - (r.bottom - o.top + 6) - v.h < 4 ? v.y + (o.bottom - r.top + 6) : v.y - (r.bottom - o.top + 6); v.y = ny; v.el.style.top = ny + 'px'; break; } } }
   // the hero's ? marks: one, two, three and he knows
   const hm = markEl('hero');
-  if (S.mode === 'fight' && H.ai !== 'enter' && (S.sus > 3 || H.ai === 'stun' || H.ai === 'trapped')) {
+  if (S.mode === 'lose' && S.loseReason === 'sus') { hm.className = 'mark look'; hm.style.fontSize = '64px'; hm.textContent = '???'; hm.style.color = '#ff4a3a'; placeEl(hm, new THREE.Vector3(H.x + 1.4, 2.9 * heroScale(), H.z)); }
+  else if (S.mode === 'fight' && H.ai !== 'enter' && (S.sus > 3 || H.ai === 'stun' || H.ai === 'trapped')) {
     if (H.ai === 'stun' || H.ai === 'trapped') { hm.className = 'mark'; hm.style.fontSize = '30px'; hm.textContent = '✦ ✧ ✦'; hm.style.color = ''; }
     else { const n = S.sus >= 80 ? 3 : S.sus >= 45 ? 2 : 1; hm.className = 'mark look'; hm.style.fontSize = (40 + n * 8) + 'px'; hm.textContent = '?'.repeat(n); hm.style.color = n >= 3 ? '#ff4a3a' : n === 2 ? '#ffb03a' : '#ffe14a'; }
     placeEl(hm, new THREE.Vector3(H.x + 1.4, 2.9 * heroScale(), H.z));

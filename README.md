@@ -2,7 +2,7 @@
 
 A browser game for MigJam #45 (theme: *Fragile: protect something that can easily break*).
 
-The Demon King is 900 years old and insists on fighting the hero himself. Every swing cracks one of his own bones. You are his imp: catch the bones that fly off, pop them back in, and never let the hero's sweeping gaze see him missing one. From round 2 you can also throw a bone at the hero, and after every round a relic changes the King's body (Boomerang Arm, Skull Cannon, Rib Cage, Cape of Night, Calcium Golem, Ricochet, Hot Bones).
+The Demon King is 900 years old and insists on fighting the hero himself. Every swing cracks one of his own bones. You are his imp: catch the bones that fly off, pop them back in, and never let the hero's sweeping gaze see him missing one. Once you have popped your first bone you can also throw one at the hero, and after every round a relic changes the King's body (Boomerang Arm, Skull Cannon, Rib Cage, Cape of Night, Calcium Golem, Ricochet, Hot Bones).
 
 Trailer: https://youtu.be/gbVKQqxdTtA (its close-ups are path-traced renders of the game's own scenes; the shots with the HUD are the real game)
 
