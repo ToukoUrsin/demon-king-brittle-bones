@@ -67,7 +67,7 @@ const arena = buildArena(scene); arenaRef = arena;
 const KX = -2.4, KZ = 0;
 const CAUL = new THREE.Vector3(-6.0, 0, 3.2), CHEST = new THREE.Vector3(-6.9, 0, 0.2);
 const BOUNDS = { x0: -7.7, x1: 6.9, z0: -2.7, z1: 4.0 };
-const cauldron = buildCauldron(scene, CAUL.x, CAUL.z);
+
 const chest = buildChest(scene, CHEST.x, CHEST.z);
 const STATIC = new Set(scene.children); // the room itself (film snapshots export it once)
 let filmMod = null;
@@ -88,16 +88,42 @@ const IM = buildImp(); scene.add(IM.imp); IM.imp.scale.setScalar(1.2);
 const SQ = buildSquire(); scene.add(SQ.g); SQ.g.visible = false; SQ.g.rotation.y = Math.PI;
 const BD = buildBard(); scene.add(BD.g); BD.g.visible = false; BD.g.rotation.y = Math.PI + 0.3;
 
-// cover circle (where the imp hides the King from the hero)
-const coverRing = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.95, 36), B(0xffd23a, { transparent: true, opacity: 0.35, depthWrite: false }));
-coverRing.rotation.x = -Math.PI / 2; coverRing.position.y = 0.04; scene.add(coverRing);
-const coverFill = new THREE.Mesh(new THREE.CircleGeometry(0.78, 36), B(0xffd23a, { transparent: true, opacity: 0.12, depthWrite: false }));
-coverFill.rotation.x = -Math.PI / 2; coverFill.position.y = 0.035; scene.add(coverFill);
-// hero's gaze
-const gazeMat = B(0xfff36a, { transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide });
-const gaze = new THREE.Mesh(new THREE.ConeGeometry(1.4, 1, 20, 1, true), gazeMat); scene.add(gaze);
-// glue beam
-const beam = new THREE.Mesh(geo.cyl(0.07, 0.07, 1, 6), B(0x9dff8a, { transparent: true, opacity: 0.9 })); beam.visible = false; scene.add(beam);
+Object.assign(ICON_SVG, {
+  boomerang: '<path d="M4 18C4 9 9 4 18 4l2 3c-7 0-11 4-11 11z" fill="currentColor"/>',
+  skull: '<path d="M12 2a8 8 0 0 0-8 8c0 3 1.5 5 3 6v3h10v-3c1.5-1 3-3 3-6a8 8 0 0 0-8-8z" fill="currentColor"/><circle cx="9" cy="11" r="2" fill="#2a1240"/><circle cx="15" cy="11" r="2" fill="#2a1240"/>',
+  ribs: '<path d="M11 3h2v18h-2zM5 7c2-1 4-1 6 0M5 11c2-1 4-1 6 0M5 15c2-1 4-1 6 0M19 7c-2-1-4-1-6 0M19 11c-2-1-4-1-6 0M19 15c-2-1-4-1-6 0" stroke="currentColor" stroke-width="1.8" fill="none"/><rect x="11" y="3" width="2" height="18" fill="currentColor"/>',
+  night: '<path d="M15 3a9 9 0 1 0 6 13A7 7 0 0 1 15 3z" fill="currentColor"/>',
+  golem: '<rect x="8" y="9" width="8" height="8" fill="currentColor"/><circle cx="12" cy="6" r="3" fill="currentColor"/><path d="M9 17v4M15 17v4M8 10l-3 4M16 10l3 4" stroke="currentColor" stroke-width="2"/>',
+  ricochet: '<path d="M3 18l7-10 4 6 7-10" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M17 4h4v4" stroke="currentColor" stroke-width="2.4" fill="none"/>',
+  hot: '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 0-5 1-8z" fill="currentColor"/>',
+});
+
+// the hero's gaze: a cone of light on the floor that sweeps the room (stay out of it with a bone; never let it see the King missing one)
+const CONE_BASE = 0.3;
+function makeCone(color) {
+  const g = new THREE.Group();
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 40, -CONE_BASE, CONE_BASE * 2), B(color, { transparent: true, opacity: 0.3, depthWrite: false }));
+  fill.rotation.x = -Math.PI / 2; g.add(fill);
+  const edge = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40, 1, -CONE_BASE, CONE_BASE * 2), B(color, { transparent: true, opacity: 0.9, depthWrite: false }));
+  // the two side edges of the gaze, so its shape reads on any floor
+  for (const s of [-1, 1]) { const ln = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.06), B(color, { transparent: true, opacity: 0.9, depthWrite: false })); ln.rotation.x = -Math.PI / 2; ln.userData.side = s; g.add(ln); }
+  edge.rotation.x = -Math.PI / 2; g.add(edge);
+  g.position.y = 0.045; g.visible = false; scene.add(g);
+  return { g, fill, edge, on: false, x: 0, z: 0, ang: Math.PI, w: 0.27, r: 13, col: color, alarm: 0, vis: 0 };
+}
+const CONE = makeCone(0xffd21a), CONE2 = makeCone(0x8ad8ff), SQCONE = makeCone(0xff8a1a);
+const CONES = [CONE, CONE2, SQCONE];
+function inCone(c, x, z) {
+  if (!c.on) return false;
+  const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
+  if (d > c.r) return false;
+  if (d < 0.6) return true;
+  let a = Math.atan2(dz, dx) - c.ang; a = Math.atan2(Math.sin(a), Math.cos(a));
+  return Math.abs(a) < c.w + Math.atan2(0.45, d);
+}
+function anyConeSees(x, z) { return CONES.some((c) => inCone(c, x, z)); }
+function coneSeesKing() { return anyConeSees(KX + 0.3, KZ) || anyConeSees(KX + 0.9, KZ + 0.6); }
+
 // shockwaves (stomp) and roar rings
 const waves = [];
 function wave(x, z, color, maxR = 4, life = 0.6, y = 0.06, vertical = false, dir = null) {
@@ -195,30 +221,32 @@ function flash(op = 0.5, col = '#fff') { const f = $('flash'); f.style.backgroun
 // ---------- state ----------
 const S = {
   mode: 'title', diff: DIFFS.normal, round: 1, rt: 0, t: 0, timeScale: 1, slowLeft: 0, shake: 0, punch: 0, punchAt: new THREE.Vector3(),
-  learn: {}, sus: 0, glue: 100, glueMax: 100, spares: 3, carry: [], cape: 0, covering: false, ringPhase: 0, ringTarget: null,
-  mods: {}, cardCount: {}, stats: {}, tut: {}, firstRun: true, endless: false, loseReason: '', modeT: 0,
+  learn: {}, sus: 0, spares: 3, carry: [], mods: { relic: {} }, cardCount: {}, stats: {}, tut: {}, firstRun: true, endless: false, loseReason: '', modeT: 0, coneFrom: 1e9,
 };
-const H = { x: 9, z: 0.2, ai: 'enter', t: 0, hp: 100, hpMax: 100, atkT: 3, lookT: 8, stunT: 0, flash: 0, power: null, target: null, def: null, cover: new THREE.Vector3(), walk: 0, lookN: 0, seen: 0 };
-const KS = { ai: 'wait', t: 0, attack: null, chooseT: 0, n: 0, forceSnap: false, flinch: 0, bob: 0, whisperFx: 0 };
-const IS = { x: -1, z: 2.6, vx: 0, vz: 0, dash: 0, dashCd: 0, face: 0, bonkCd: 0, walk: 0 };
+const H = { x: 9, z: 0.2, ai: 'enter', t: 0, hp: 100, hpMax: 100, atkT: 3, stunT: 0, flash: 0, power: null, target: null, def: null, walk: 0, ph: 0, ribAt: -99, burn: 0 };
+const KS = { ai: 'wait', t: 0, attack: null, chooseT: 0, n: 0, forceSnap: false, flinch: 0, bob: 0, whisperFx: 0, boomT: 8 };
+const IS = { x: -1, z: 2.6, vx: 0, vz: 0, face: 0, walk: 0, throwT: 0 };
 const SQS = { on: false, t: 8, ai: 'idle', stunT: 0, x: 4.4, z: 2.9, target: null };
 const BDS = { on: false, t: 9, ai: 'idle', stunT: 0, x: 5.0, z: -1.5, verseT: 0 };
 const keys = new Set();
 const flyers = []; // parts in the air
 const shards = [];
+const thrown = []; // bones thrown at someone
 
 function resetRun() {
   const d = S.diff;
-  S.round = 1; S.sus = 0; S.glueMax = 100; S.glue = 100; S.spares = d.spares; S.carry = []; S.endless = false;
-  S.mods = { maxC: 3, glueFix: 1, capeR: 1, speed: 1, dashCd: 0.7, magnet: 1, fall: 1, kingDmg: 1, kingCrack: 1, earT: 1, nap: false };
+  S.round = 1; S.sus = 0; S.spares = d.spares; S.carry = []; S.endless = false;
+  S.mods = { maxC: 3, speed: 1, magnet: 1, fall: 1, kingDmg: 1, kingCrack: 1, throwDmg: 1, relic: {} };
   S.cardCount = {};
-  S.stats = { catches: 0, perfects: 0, goods: 0, splats: 0, shatters: 0, pops: 0, snaps: 0, blocks: 0, bonks: 0, t0: S.t };
+  S.stats = { catches: 0, shatters: 0, pops: 0, snaps: 0, throws: 0, hits: 0, bonks: 0, seen: 0, golem: 0, t0: S.t };
   S.learn = {}; S.learned = '';
   for (const p of parts) { attachPart(p, true); p.cracks = 0; setSpare(p, false); clearGlue(p); }
-  for (const f of flyers) f.marker.visible = false; flyers.length = 0;
+  for (const f of flyers) f.marker.visible = false; flyers.length = 0; thrown.length = 0;
+  GO.on = false; GO.g.visible = false; GO.carry = null;
 }
 function setSpare(p, on) { p.spare = on; p.boneG.visible = !on; p.spareG.visible = on; }
 function clearGlue(p) { for (const b of p.glueBlobs) b.parent && b.parent.remove(b); p.glueBlobs.length = 0; }
+
 
 // ---------- parts ----------
 function attachPart(p, silent) {
@@ -252,49 +280,64 @@ function underUi(x, z) {
   for (const id of ['tray', 'hint', 'hud']) { const el = $(id); if (!el || el.offsetParent === null) continue; const r = el.getBoundingClientRect(); if (!r.width) continue; if (sx > r.left - 50 && sx < r.right + 50 && sy > r.top - 60 && sy < r.bottom + 40) return true; }
   return sy > WH() - 40 || sx < 40 || sx > W() - 40;
 }
+// where a bone comes down: reachable for the imp, never trivial, never under the HUD
+function landingSpot(T, from, near) {
+  const reach = 5.2 * S.mods.speed * T * (S.diff.key === 'hard' ? 1.05 : 0.85) * (S.learn.far ? 1.15 : 1);
+  let tx, tz, tries = 0;
+  const cx = near === 'king' ? KX + 1.9 : IS.x, cz = near === 'king' ? 1.4 : IS.z;
+  const tut = S.round === 1 && !S.tut.caught && near !== 'king';
+  do {
+    const a = rand(-Math.PI * 0.9, Math.PI * 0.6);
+    const dist = near === 'king' ? rand(0.3, 1.6) : tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach * (S.round === 1 ? 0.7 : 1));
+    tx = cx + Math.cos(a) * dist; tz = cz + Math.sin(a) * dist * 0.8;
+    tries++;
+  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || Math.hypot(tx - CHEST.x, tz - CHEST.z) < 1.4 || underUi(tx, tz)) && tries < 40);
+  return [clamp(tx, BOUNDS.x0 + 0.6, BOUNDS.x1 - 0.8), clamp(tz, BOUNDS.z0 + 0.5, BOUNDS.z1 - 0.4)];
+}
+function launch(p, wp, T, tx, tz) {
+  const g = 22, restY = 0.3;
+  scene.add(p.g); p.g.position.copy(wp); p.g.scale.setScalar(1);
+  p.vel.set((tx - wp.x) / T, (restY - wp.y + 0.5 * g * T * T) / T, (tz - wp.z) / T);
+  p.spin.set(rand(-8, 8), rand(-8, 8), rand(-8, 8));
+  const marker = makeMarkerCached(); marker.position.set(tx, 0.05, tz); marker.visible = true;
+  p.state = 'flying';
+  flyers.push({ p, t: 0, T, g, marker, land: new THREE.Vector3(tx, 0, tz) });
+}
 function snapPart(p, src) {
   if (p.state !== 'on') return;
   S.stats.snaps++;
   const wp = new THREE.Vector3(); p.g.getWorldPosition(wp);
   const wq = new THREE.Quaternion(); p.g.getWorldQuaternion(wq);
   scene.add(p.g); p.g.position.copy(wp); p.g.quaternion.copy(wq);
-  p.state = 'flying'; clearGlue(p);
-  // choose where it lands: reachable but never trivial
+  clearGlue(p);
   const tut = S.round === 1 && !S.tut.caught && KS.forceSnap;
   const T = (tut ? 2.0 : S.diff.fly * rand(0.9, 1.12) * (S.round === 1 ? 1.25 : 1)) / S.mods.fall;
-  const reach = 5.2 * S.mods.speed * T * (S.diff.key === 'hard' ? 1.05 : 0.85) * (S.learn.far ? 1.15 : 1);
-  let tx, tz, tries = 0;
-  do {
-    const a = rand(-Math.PI * 0.9, Math.PI * 0.6);
-    const dist = tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach * (S.round === 1 ? 0.7 : 1));
-    tx = IS.x + Math.cos(a) * dist; tz = IS.z + Math.sin(a) * dist * 0.8;
-    tries++;
-  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || underUi(tx, tz)) && tries < 40);
-  tx = clamp(tx, BOUNDS.x0 + 0.6, BOUNDS.x1 - 0.8); tz = clamp(tz, BOUNDS.z0 + 0.5, BOUNDS.z1 - 0.4);
-  const g = 22;
-  const restY = 0.3;
-  p.vel.set((tx - wp.x) / T, (restY - wp.y + 0.5 * g * T * T) / T, (tz - wp.z) / T);
-  p.spin.set(rand(-8, 8), rand(-8, 8), rand(-8, 8));
-  const marker = makeMarkerCached(); marker.position.set(tx, 0.05, tz); marker.visible = true;
-  flyers.push({ p, t: 0, T, g, marker, land: new THREE.Vector3(tx, 0, tz) });
+  const [tx, tz] = landingSpot(T, wp);
+  launch(p, wp, T, tx, tz);
   sfx.snap(); S.shake = Math.max(S.shake, 0.5);
   burst(wp, 14);
   if (!S.quietSnap) floatText('SNAP!', wp.clone().add(new THREE.Vector3(0, 0.6, 0)), '#ffe14a', 62);
-  // slow motion: long the first time, a beat after that
   const first = !S.tut.firstSnap; S.tut.firstSnap = true;
   slowmo(first ? 1.1 : 0.35, first ? 0.3 : 0.5);
   S.punch = first ? 1 : 0.4; S.punchAt.copy(wp);
-  if (H.stunT <= 0 && S.mode === 'fight') addSus(5 * S.diff.sus, 'snap');
   const k = kind(p);
   later(0.15, () => { if (S.mode === 'fight') say('minion', LINES.minionSnap[k]); });
   later(0.9, () => { if (S.mode === 'fight' && p.state !== 'on') say('king', pick(LINES.kingSnap[k])); });
-  if (!S.tut.catchHint) { S.tut.catchHint = true; hint('<b>SNAP!</b> Run to the red <b>X</b> and catch the bone before it hits the floor!' + (S.round === 1 ? ' A missing bone makes the hero <b>suspicious</b> (top bar).' : ''), S.round === 1 ? 5.5 : 4, 'catch', true); }
-  // round 1: the hero always turns round soon after the first snap, so hiding matters from the start
-  if (S.round === 1 && first) later(6.5, () => { if (S.mode === 'fight' && H.ai === 'idle' && !S.tut.popped) H.lookT = Math.min(H.lookT, 0.3); });
+  if (!S.tut.catchHint) { S.tut.catchHint = true; hint('Catch it: stand on the red <b>X</b>!', 4, 'catch', true); }
 }
 const markerPool = [];
 function makeMarkerCached() { const m = markerPool.find((m) => !m.visible) || (markerPool.push(makeMarker()), markerPool[markerPool.length - 1]); return m; }
 
+function catchFlyer(i) {
+  const f = flyers[i], p = f.p;
+  f.marker.visible = false; flyers.splice(i, 1);
+  p.state = 'carried'; S.carry.push(p); S.stats.catches++; if (bubbles.minion) bubbles.minion.until = 0;
+  sfx.catch(); if (S.rt - (S.caughtAt || -9) > 0.9) floatText('CAUGHT!', p.g.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#7dff6a', 54); S.caughtAt = S.rt;
+  clearHint('catch');
+  if (!S.tut.caught) { S.tut.caught = true; hint('Now take it to the King and press <b>SPACE</b>', 6, 'pop'); }
+  else if (kind(p) === 'head') say('king', LINES.kingCatchHead, 2.4);
+  else if (rng() < 0.35) say('king', pick(LINES.kingCatch));
+}
 function updateFlyers(dt) {
   for (let i = flyers.length - 1; i >= 0; i--) {
     const f = flyers[i], p = f.p;
@@ -305,20 +348,10 @@ function updateFlyers(dt) {
     const k = clamp(f.t / f.T, 0, 1);
     f.marker.userData.shrink.scale.setScalar(lerp(2.2, 0.75, k));
     f.marker.children[0].material.opacity = 0.6 + 0.4 * Math.sin(S.rt * 20);
-    // catch: the imp is under it while it comes down
+    // catch: the imp is under it while it comes down (one bone at a time)
     const dx = p.g.position.x - IS.x, dz = p.g.position.z - IS.z;
     const catchR = 0.95 * S.mods.magnet;
-    const canCarry = S.carry.length < 2;
-    if (p.vel.y < 0 && p.g.position.y < 2.2 && Math.hypot(dx, dz) < catchR && canCarry) {
-      f.marker.visible = false; flyers.splice(i, 1);
-      p.state = 'carried'; S.carry.push(p); S.stats.catches++; if (bubbles.minion) bubbles.minion.until = 0;
-      sfx.catch(); if (S.rt - (S.caughtAt || -9) > 0.9) floatText('CAUGHT!', p.g.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#7dff6a', 54); S.caughtAt = S.rt;
-      addSus(-8, 'catch');
-      if (!S.tut.caught) { S.tut.caught = true; hint('Now <b>pop it back in</b>: run to the King and press <b>SPACE</b>', 6, 'pop'); }
-      else if (kind(p) === 'head') say('king', LINES.kingCatchHead, 2.4);
-      else if (rng() < 0.5) say('king', pick(LINES.kingCatch));
-      continue;
-    }
+    if (p.vel.y < 0 && p.g.position.y < 2.2 && Math.hypot(dx, dz) < catchR && !S.carry.length && S.mode === 'fight') { catchFlyer(i); continue; }
     if (p.g.position.y <= 0.25 || f.t > f.T + 0.4) { f.marker.visible = false; flyers.splice(i, 1); shatter(p); }
   }
 }
@@ -326,15 +359,29 @@ function updateFlyers(dt) {
 function shatter(p) {
   if (S.mode !== 'fight') { p.state = 'shattered'; p.g.visible = false; return; }
   const wp = p.g.position.clone(); wp.y = 0.3;
+  const seen = anyConeSees(wp.x, wp.z);
   p.state = 'shattered'; p.g.visible = false; scene.add(p.g);
   burst(wp, 26, true); sfx.shatter(); S.shake = Math.max(S.shake, 0.45); S.stats.shatters++;
   floatText('SHATTERED!', wp.clone().add(new THREE.Vector3(0, 1, 0)), '#ff5a5a', 50);
   if (S.spares <= 0) { lose('bones'); return; }
   S.spares--;
-  if (H.stunT <= 0) addSus(10 * S.diff.sus, 'shatter');
-  if (!S.tut.shatter) { S.tut.shatter = true; hint(LINES.shatter[kind(p)] + ' <b>(left, by the throne)</b>', 6, 'chest', true); }
-  else hint('Bone shattered! Grab a <b>spare</b> from the chest' + (S.spares ? '.' : '. That was your <b>last</b> spare!'), 3, 'chest');
+  addSus(seen ? 25 : 8, 'shatter');
+  if (seen) later(0.4, () => say('hero', pick(LINES.heroSeesFloor), 2));
+  // a spare flies out of the chest: catch that one too
+  later(0.8, () => sendSpare(p));
 }
+function sendSpare(p) {
+  if (S.mode !== 'fight' || p.state !== 'shattered') return;
+  setSpare(p, true); p.cracks = 0; p.g.visible = true; p.g.rotation.set(0, 0, 0);
+  const wp = new THREE.Vector3(CHEST.x + 0.3, 1.4, CHEST.z);
+  const T = 1.55 * (S.diff.fly / 1.3) / S.mods.fall;
+  const [tx, tz] = landingSpot(T, wp);
+  launch(p, wp, T, tx, tz);
+  sfx.snap(); burst(wp, 8);
+  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.8, 1.2, 0)), '#ffd9a0', 34);
+  if (!S.tut.spareHint) { S.tut.spareHint = true; hint('A <b>spare</b> from the chest. Catch it!', 3.5, 'catch', true); }
+}
+
 
 function burst(wp, n = 14, big) {
   for (let i = 0; i < n; i++) {
@@ -366,18 +413,15 @@ function updateShards(dt) {
 
 function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeScale = Math.min(S.timeScale, scale); }
 
+const WHY_TXT = { missing: 'he SEES a missing bone!', carry: 'he SEES you carrying a bone!', pop: 'he SAW you pop it in!', flying: 'he SEES a flying bone!', shatter: 'a bone shattered!', squire: 'the squire is watching you!' };
 function addSus(v, why) {
   if (S.mode !== 'fight') return;
-  if (v > 0 && S.round === 1 && S.r1HoldAt && H.hp <= 1 && S.t - S.r1HoldAt < 20) return;
-  if (v > 0) v *= (BDS.verseT > 0 ? 2 : 1) * (S.round === 1 ? 0.6 : S.round >= 8 && !S.endless ? 1.0 : 1.15) * (1 - 0.08 * (S.lossStreak || 0));
+  if (v > 0) v *= (S.round === 1 && !S.endless ? 0.7 : 1) * (1 - 0.08 * (S.lossStreak || 0));
   if (v > 0 && why) { const w = (S.why = S.why || {}); const o = w[why]; w[why] = { v: (o && S.rt - o.t < 1.2 ? o.v : 0) + v, t: S.rt }; }
   S.sus = clamp(S.sus + v, 0, 100);
-  // round 1: while you are still learning (first 40 s, nothing caught or popped yet) the hero cannot quite put it together
-  if (S.round === 1 && S.t - (S.roundStartT || 0) < 40 && !(S.stats.catches - (S.stats0?.catches || 0)) && !(S.stats.pops - (S.stats0?.pops || 0))) S.sus = Math.min(S.sus, 80);
-  // round 1 cannot be lost to suspicion in its first minute
-  if (S.round === 1 && !S.endless && S.t - (S.roundStartT || 0) < 60) S.sus = Math.min(S.sus, 85);
   if (S.sus >= 100) lose('sus');
 }
+
 
 // ---------- game-time scheduler (so slow motion and films stay in sync) ----------
 const timers = [];
@@ -390,109 +434,140 @@ function attackAvailable(a) {
   if (a.key === 'swing') return PART.armR.state === 'on' || PART.armL.state === 'on';
   if (a.key === 'stomp') return PART.legR.state === 'on' && PART.legL.state === 'on';
 }
-function whisper(i) {
-  if (S.mode !== 'fight') return;
-  // pressed while he is busy: remember it and use it the moment he can listen
-  if (KS.ai !== 'choose') { if (ATTACKS[i] && attackAvailable(ATTACKS[i]) && KS.queued !== i) { KS.queued = i; sfx.whisper(); updateTray(true); } return; }
-  KS.queued = null;
-  const a = ATTACKS[i]; if (!attackAvailable(a)) return;
-  S.stats['w_' + a.key] = (S.stats['w_' + a.key] || 0) + 1;
-  KS.attack = a; KS.ai = 'windup'; KS.t = 0.55; KS.n++; KS.self = false;
-  sfx.whisper(); KS.whisperFx = 1;
-  S.tut.whispered = (S.tut.whispered || 0) + 1;
-  if (S.tut.whispered === 1) clearHint('whisper');
-  startAttack();
-}
-function kingSelfPick() {
-  const av = ATTACKS.filter(attackAvailable); if (!av.length) return;
+// the King fights on his own: he picks his attacks, and every attack cracks one of his bones
+function kingPick() {
+  const av = ATTACKS.filter(attackAvailable); if (!av.length) { KS.chooseT = 0; if (rng() < 0.3) say('king', 'mmf! MMF!', 1.5); return; }
   const sw = av.find((a) => a.key === 'swing');
-  KS.attack = S.round === 1 && !S.tut.forced && KS.n >= 2 && sw ? sw : pick(av); KS.ai = 'windup'; KS.t = 0.65; KS.n++; KS.self = true;
-  say('king', pick(LINES.kingSelf));
-  if (!S.tut.selfHint) { S.tut.selfHint = true; hint('Without your whisper he attacks <b>sloppily</b>: half damage. Whisper with <b>1</b>, <b>2</b> or <b>3</b>!', 4, 'self'); }
-  startAttack();
+  let a;
+  if (S.round === 1 && !S.endless && !S.tut.forced && KS.n >= 1 && sw) { a = sw; KS.forceSnap = true; S.tut.forced = true; }
+  else { const w = (x) => (x.key === 'roar' ? 0.8 : x.key === 'swing' ? 1.4 : 1.1); let tot = av.reduce((s, x) => s + w(x), 0), r = rng() * tot; a = av[0]; for (const x of av) if ((r -= w(x)) < 0) { a = x; break; } }
+  KS.attack = a; KS.ai = 'windup'; KS.t = 0.6; KS.n++;
+  if (a.key === 'roar') sfx.roar();
+  if (KS.forceSnap) say('king', 'BEHOLD MY WRATH!', 1.8);
+  else if (rng() < 0.4) say('king', pick(LINES.kingAttack[a.key]), 1.6);
 }
-function startAttack() {
-  const a = KS.attack;
-  if (S.round === 1 && KS.n >= 3 && !S.tut.forced && (a.key === 'roar' ? PART.head.state === 'on' : a.key === 'swing' ? (PART.armR.state === 'on' || PART.armL.state === 'on') : PART.legR.state === 'on')) { KS.forceSnap = true; S.tut.forced = true; }
-  if (a.key === 'roar') { sfx.roar(); }
-  if (a.key === 'stomp') { /* lift the leg */ }
-  if (!KS.forceSnap) say('king', pick(LINES.kingAttack[a.key]), 1.8);
-  else say('king', 'BEHOLD MY WRATH!', 1.8);
-}
+function kingPause() { return S.round === 1 && !S.endless ? 1.9 : 1.35; }
 function spareOf(a) { return a.key === 'roar' ? (PART.head.spare ? 'head' : null) : a.key === 'swing' ? ((PART.armR.state === 'on' ? PART.armR : PART.armL).spare ? 'arm' : null) : (PART.legR.spare || PART.legL.spare ? 'leg' : null); }
 function resolveAttack() {
   const a = KS.attack; let dmg = a.dmg * S.mods.kingDmg;
   const sp = spareOf(a); if (sp) dmg *= SPARE_FX[sp].dmg;
-  if (S.learn.guard === a.key) { dmg *= 0.5; later(0.25, () => floatText('SHIELDED!', new THREE.Vector3(H.x, 3.9, H.z), '#9fd0ff', 36)); }
-  if (KS.self) { dmg *= 0.5; floatText('SLOPPY!', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#ffb36a', 30); }
-  // a King in one piece hits hard; a missing or badly cracked bone makes him weak (protecting him is how you win)
-  const whole = kingWhole(); dmg *= S.round === 1 ? 0.6 + 0.4 * whole : 0.3 + 0.7 * whole;
-  if (whole < 0.75 && !KS.self) { floatText('WEAK HIT', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#c8b8ff', 28); if (!S.tut.weakHint && S.round >= 2) { S.tut.weakHint = true; hint('A broken King hits <b>weakly</b>. Glue his cracks and pop his bones back in to hit hard.', 4, 'weak'); } }
+  // a King in one piece hits hard; a missing or badly cracked bone makes him weak
+  const whole = kingWhole(); dmg *= S.round === 1 ? 0.6 + 0.4 * whole : 0.35 + 0.65 * whole;
+  if (whole < 0.75) floatText('WEAK HIT', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#c8b8ff', 28);
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
     for (let i = 0; i < 3; i++) later(i * 0.08, () => wave(KX + 1.0, KZ, 0xffe14a, 1.6, 0.7, 4.3 + K.body.position.y, true, 1));
-    if (KS.forceSnap) PART.head.cracks = Math.max(PART.head.cracks, S.mods.maxC - 0.01);
     crackPart(PART.head, 0.85 * kc, 'self'); KS.forceSnap = false;
     S.shake = Math.max(S.shake, 0.25);
-    stunHero(1.5 * S.mods.earT * (sp ? 1.6 : 1));
+    stunHero(1.2 * (sp ? 1.6 : 1));
     if (sp) { burst(new THREE.Vector3(KX + 1.0, 4.4, KZ), 12); floatText('PUMPKIN SEEDS!', new THREE.Vector3(H.x, 4.4, H.z), '#ff9a2a', 34); }
   } else if (a.key === 'swing') {
     const arm = PART.armR.state === 'on' ? PART.armR : PART.armL;
     sfx.swing();
-    if (KS.forceSnap) { KS.forceSnap = true; arm.cracks = Math.max(arm.cracks, S.mods.maxC - 0.95); }
+    if (KS.forceSnap) arm.cracks = Math.max(arm.cracks, S.mods.maxC - 0.95);
     crackPart(arm, 1.0 * kc, 'self');
     if (arm === PART.armL) dmg *= 0.6;
     KS.forceSnap = false;
     if (sp) { H.burn = 2.5; floatText('HOT HOT HOT!', new THREE.Vector3(H.x, 4.4, H.z), '#ffb000', 34); later(0.6, () => say('hero', 'MY HAIR!', 1.4)); }
   } else if (a.key === 'stomp') {
     sfx.stomp(); S.shake = Math.max(S.shake, 0.6); wave(KX + 0.6, KZ + 0.4, 0xffd23a, 6, 0.55); wave(KX + 0.6, KZ + 0.4, 0xffffff, 4, 0.4);
-    // two legs flying to two far X marks cannot both be caught: one stomp snaps at most one leg
     const lr = PART.legR, ll = PART.legL, lim = S.mods.maxC - 0.05;
-    if (KS.forceSnap) lr.cracks = Math.max(lr.cracks, S.mods.maxC - 0.01);
     crackPart(lr, 0.6 * kc, 'self'); KS.forceSnap = false;
     if (lr.state !== 'on' && ll.state === 'on') ll.cracks = Math.min(lim, ll.cracks + 0.6 * kc); else crackPart(ll, 0.6 * kc, 'self');
     for (const f of flyers) f.p.vel.y += 1.5;
     if (sp) { wave(KX + 0.6, KZ + 0.4, 0xb07a3a, 8, 0.7); floatText('CREAK... BOOM!', new THREE.Vector3(H.x, 4.4, H.z), '#e0b070', 34); }
   }
-  if (H.ai === 'enter' || H.ai === 'flee') return;
-  H.hp = Math.max(0, H.hp - dmg); H.flash = 1; sfx.hit(); slowmo(0.07, 0.05);
-  // every round from 2 on, a hurt hero answers with a shield bash that knocks one bone loose: there is always a catch
+  if (!heroTargetable()) return;
+  hurtHero(dmg);
+  // a hurt hero answers with a shield bash that knocks one bone loose: there is always a catch
   if (S.round >= 2 && H.hp > 0) { const fr = H.hp / H.hpMax; for (const th of (S.round >= 7 ? [0.6, 0.3] : [0.5])) if (fr <= th && !(S.bashed || []).includes(th)) { (S.bashed = S.bashed || []).push(th); later(0.6, shieldBash); } }
-  if (S.r1HoldAt && S.round === 1) floatText('NOT YET!', new THREE.Vector3(H.x, 3.2, H.z), '#ff6a6a', 40);
-  if (H.ai !== 'stun' && !H.ai.startsWith('look')) { if (H.ai === 'windup' && !H.power) { H.ai = 'stagger'; H.t = 0.35; } else if (H.ai === 'idle') { H.ai = 'stagger'; H.t = 0.35; } }
+  if (H.ai === 'idle' || (H.ai === 'windup' && !H.power)) { H.ai = 'stagger'; H.t = 0.35; }
   H.x = Math.min(H.x + 0.35, 3.4);
-  if (rng() < 0.25) say('hero', pick(LINES.heroHit), 1.6);
-  // round 1 teaches the pop: a missing bone must go back in first (suspicion is frozen meanwhile; after 20 s he falls anyway)
-  if (H.hp <= 0 && S.round === 1 && !S.endless && S.t - (S.r1HoldAt || S.t) < 25 && parts.some((p) => p.state !== 'on') && (S.spares > 0 || S.carry.length || flyers.length || parts.some((p) => p.state === 'shattered'))) {
-    if (!S.r1HoldAt) S.r1HoldAt = S.t; S.r1Hold = S.t - S.r1HoldAt;
-    if (S.spares <= 0 && !S.carry.length && !flyers.length && parts.some((p) => p.state === 'shattered') && !S.r1Gift) { S.r1Gift = 1; S.spares = 1; later(1.2, () => hint('The Royal Infirmary slid <b>one spare bone</b> into the chest. Grab it and pop it in!', 5, 'r1gift', true)); }
-    H.hp = 1; if (!S.r1HoldMsg) { S.r1HoldMsg = 1; $('heroName').textContent = 'ROUND 1 · HE CANNOT FALL WHILE THE KING IS MISSING A BONE'; hint('Almost! The King must be <b>whole</b> to finish him: pop the missing bone back in, or grab a spare from the chest.', 6, 'r1hold', true); }
-    if (S.rt - (S.r1FinAt || -99) > 5) { S.r1FinAt = S.rt; hint(parts.some((p) => p.state === 'shattered') && !S.carry.length ? 'He will not fall to a King with a missing bone. Grab a <b>spare from the chest</b> (left) and pop it in to finish him!' : 'He will not fall to a King with a missing bone. <b>Pop it back in</b> to finish him!', 4, 'pop', true); }
-  }
+  if (rng() < 0.2) say('hero', pick(LINES.heroHit), 1.6);
+}
+function hurtHero(dmg) {
+  H.hp = Math.max(0, H.hp - dmg); H.flash = 1; sfx.hit(); slowmo(0.07, 0.05);
   if (H.hp <= 0) winRound();
 }
 function updateKing(dt) {
   const k = KS;
   k.t -= dt; k.flinch = Math.max(0, k.flinch - dt * 3); k.whisperFx = Math.max(0, k.whisperFx - dt * 2);
   if (S.mode !== 'fight') return;
-  // round 1's 'King must be whole' hold: suspicion is frozen for its first 20 s, then rises again, so a neglected King can still lose round 1
-  if (S.round === 1 && S.r1HoldAt && H.hp <= 1 && H.hp > 0 && S.t - S.r1HoldAt >= 20 && !S.r1Late) { S.r1Late = 1; hint('He is getting <b>suspicious</b> again! Make the King <b>whole</b> to finish him.', 5, 'r1late', true); }
   if (k.ai === 'wait') { if (H.ai !== 'enter') { k.ai = 'recover'; k.t = 0.6; } return; }
-  if (k.ai === 'choose') {
-    k.chooseT += dt;
-    const patience = kingPatience();
-    if (k.chooseT > patience) kingSelfPick();
-    else if (!ATTACKS.some(attackAvailable) && k.chooseT > 1.5 && rng() < dt) say('king', 'mmf! MMF!', 1.5);
-  } else if (k.ai === 'windup') {
-    if (k.t <= 0) { k.ai = 'strike'; k.t = 0.18; }
-  } else if (k.ai === 'strike') {
-    if (k.t <= 0) { resolveAttack(); k.ai = 'recover'; k.t = 0.55; }
-  } else if (k.ai === 'recover') {
-    if (k.t <= 0) { k.ai = 'choose'; k.chooseT = 0; k.attack = null;
-      if (k.queued != null) { const q = k.queued; k.queued = null; whisper(q); return; }
-      if (S.round === 1 && !S.tut.whisperHint) { S.tut.whisperHint = true; hint('<b>Whisper</b> the King his next attack: press <b>1</b>, <b>2</b> or <b>3</b> (or click a card)', 60, 'whisper'); } }
+  if (S.mods.relic.boomerang) {
+    k.boomT -= dt;
+    if (k.boomT <= 0 && k.ai === 'choose' && heroTargetable() && (PART.armR.state === 'on' || PART.armL.state === 'on')) { k.boomT = 10; kingThrowsArm(); return; }
+  }
+  if (k.ai === 'choose') { k.chooseT += dt; if (k.chooseT > kingPause()) kingPick(); }
+  else if (k.ai === 'windup') { if (k.t <= 0) { k.ai = 'strike'; k.t = 0.18; } }
+  else if (k.ai === 'strike') { if (k.t <= 0) { resolveAttack(); k.ai = 'recover'; k.t = 0.55; } }
+  else if (k.ai === 'recover') { if (k.t <= 0) { k.ai = 'choose'; k.chooseT = 0; k.attack = null; } }
+}
+// Boomerang Arm: the King throws his own arm at the hero, and it comes back down near him
+function kingThrowsArm() {
+  const arm = PART.armR.state === 'on' ? PART.armR : PART.armL;
+  const wp = new THREE.Vector3(); arm.g.getWorldPosition(wp);
+  say('king', pick(LINES.kingThrowArm), 1.6); sfx.swing(); KS.flinch = 1;
+  throwPart(arm, wp, 'hero', { by: 'king', T: 0.55 });
+}
+
+// ---------- thrown bones ----------
+function targetPos(tg) {
+  if (tg === 'squire') return new THREE.Vector3(SQS.x, 1.3, SQS.z);
+  if (tg === 'bard') return new THREE.Vector3(BDS.x, 1.7, BDS.z);
+  return new THREE.Vector3(H.x, 2.3 * heroScale(), H.z);
+}
+function throwPart(p, from, target, o) {
+  scene.add(p.g); p.g.position.copy(from); p.g.scale.setScalar(0.85); p.state = 'thrown'; p.g.visible = true;
+  thrown.push({ p, from: from.clone(), t: 0, T: o.T || 0.45, target, by: o.by });
+}
+function throwBone() {
+  const p = S.carry[0]; if (!p) return;
+  let tg = 'hero', best = heroTargetable() ? Math.hypot(H.x - IS.x, H.z - IS.z) : 1e9;
+  if (SQS.on && SQS.stunT <= 0) { const d = Math.hypot(SQS.x - IS.x, SQS.z - IS.z); if (d < best) { best = d; tg = 'squire'; } }
+  if (BDS.on && BDS.stunT <= 0) { const d = Math.hypot(BDS.x - IS.x, BDS.z - IS.z); if (d < best) { best = d; tg = 'bard'; } }
+  if (best > 1e8) return;
+  S.carry.shift();
+  throwPart(p, new THREE.Vector3(IS.x, 1.6, IS.z), tg, { by: 'imp', T: clamp(best / 15, 0.28, 0.55) });
+  S.stats.throws++; sfx.swing(); IS.throwT = 0.3; IS.face = Math.atan2(-(targetPos(tg).z - IS.z), targetPos(tg).x - IS.x);
+  S.tut.thrown = true; clearHint('throw');
+}
+function updateThrown(dt) {
+  for (let i = thrown.length - 1; i >= 0; i--) {
+    const o = thrown[i]; o.t += dt; const k = clamp(o.t / o.T, 0, 1);
+    const to = targetPos(o.target);
+    o.p.g.position.lerpVectors(o.from, to, k); o.p.g.position.y += Math.sin(Math.PI * k) * 1.6;
+    o.p.g.rotation.z += dt * 22; o.p.g.rotation.x += dt * 9;
+    if (k >= 1) { thrown.splice(i, 1); hitWith(o); }
   }
 }
+function hitWith(o) {
+  const p = o.p, at = targetPos(o.target), head = kind(p) === 'head';
+  if (S.mode !== 'fight') { p.state = 'shattered'; p.g.visible = false; return; }
+  sfx.bonk(); burst(at, 10); S.shake = Math.max(S.shake, 0.3);
+  if (o.target === 'hero' && heroTargetable()) {
+    const skull = S.mods.relic.skull && o.by !== 'king';
+    let dmg = o.by === 'king' ? 22 * S.mods.kingDmg : 12 * S.mods.throwDmg * (skull ? (head ? 4 : 2) : 1) * (S.learn.helmet ? 0.7 : 1);
+    floatText(o.by === 'king' ? 'ARM-ERANG!' : skull && head ? 'SKULL CANNON!' : 'BONK!', at.clone().add(new THREE.Vector3(0, 1.2, 0)), '#ffd23a', 56);
+    if (o.by !== 'king') S.stats.hits++;
+    if (S.mods.relic.hot && o.by !== 'king') { H.burn = 3; floatText('HOT!', at.clone().add(new THREE.Vector3(0.6, 2, 0)), '#ff7a2a', 34); }
+    later(0.3, () => { if (S.mode === 'fight') say('hero', pick(LINES.heroBonked), 1.8); });
+    stunHero(o.by === 'king' ? 1.4 : skull && head ? 3 : 1.1, true);
+    hurtHero(dmg);
+    if (S.mode !== 'fight') { p.state = 'shattered'; p.g.visible = false; return; }
+  } else if (o.target === 'squire' && SQS.on) {
+    SQS.stunT = S.learn.duck ? 5 : 8; SQS.ai = 'idle'; S.stats.bonks++; say('squire', pick(LINES.squireBonk)); floatText('BONK!', at.clone().add(new THREE.Vector3(0, 1, 0)), '#ffd23a', 50);
+  } else if (o.target === 'bard' && BDS.on) {
+    BDS.stunT = 10; BDS.verseT = 0; S.stats.bonks++; say('bard', pick(LINES.bardBonk)); floatText('BONK!', at.clone().add(new THREE.Vector3(0, 1, 0)), '#ffd23a', 50);
+  }
+  // Ricochet: the bone flies straight back into your hands
+  if (S.mods.relic.ricochet && o.by !== 'king' && !S.carry.length) { p.state = 'carried'; S.carry.push(p); floatText('RICOCHET!', new THREE.Vector3(IS.x, 2.6, IS.z), '#3dd0ff', 40); sfx.catch(); return; }
+  // otherwise it bounces off and comes down again: catch it before it shatters
+  const T = (o.by === 'king' ? 1.25 : 1.15) * (S.diff.fly / 1.3) / S.mods.fall;
+  const [tx, tz] = landingSpot(T, at, o.by === 'king' ? 'king' : null);
+  launch(p, at.clone(), T, tx, tz);
+}
+
 function animateKing(dt) {
   const k = KS, body = K.body;
   const lr = PART.legR.state !== 'on', ll = PART.legL.state !== 'on';
@@ -561,46 +636,17 @@ const _dark = new THREE.Color(0x8a6a4a);
 
 // ---------- Sir Brannoc ----------
 function heroScale() { return Math.min(1.5, 1 + 0.06 * (S.round - 1)); }
-function stunHero(sec) {
-  if (H.ai === 'enter' || H.ai === 'flee' || H.ai === 'noticed') return;
-  const wasLook = H.ai === 'look' || H.ai === 'look-tell', wasPower = H.ai === 'windup' && H.power;
-  // stuns close together get shorter, so spamming ROAR cannot lock him
-  if (S.t - (H.lastStunAt ?? -99) < 6) sec *= 0.5; H.lastStunAt = S.t;
+function heroTargetable() { return S.mode === 'fight' && !['enter', 'flee', 'noticed'].includes(H.ai); }
+function stunHero(sec, quiet) {
+  if (!heroTargetable()) return;
+  if (S.t - (H.lastStunAt ?? -99) < 4) sec *= 0.6; H.lastStunAt = S.t;
   H.ai = 'stun'; H.t = sec; H.stunT = sec; H.power = null;
-  say('hero', pick(LINES.heroStun), 1.6);
-  if (wasLook) floatText('LOOK CANCELLED', new THREE.Vector3(H.x, 4, H.z), '#ffd23a', 30);
-  if (wasPower) floatText('STRIKE CANCELLED', new THREE.Vector3(H.x, 4, H.z), '#ffd23a', 30);
-}
-function chooseCover() {
-  const mirror = H.def.mirror && (H.lookN % 2 === 1);
-  if (mirror) {
-    const spots = [[KX - 1.6, 2.4], [KX + 1.9, 2.9], [KX + 0.4, 3.6], [KX - 2.2, 1.4], [KX + 2.6, 1.8]];
-    const ok = spots.filter((q) => !underUi(q[0], q[1])); const s = pick(ok.length ? ok : spots); H.cover.set(s[0], 0, s[1]); H.mirrorLook = true;
-  } else { H.cover.set(KX + (H.x - KX) * 0.48, 0, 0.55); H.mirrorLook = false; }
-}
-function startLook(fromSquire) {
-  if (!['idle', 'stagger'].includes(H.ai)) return false;
-  H.ai = 'look-tell'; H.t = fromSquire ? 0.8 : 1.0; H.lookN++;
-  chooseCover();
-  sfx.look();
-  if (H.mirrorLook) say('hero', pick(LINES.mirror), 1.6); else say('hero', pick(LINES.heroLook), 1.4);
-  if (!S.tut.lookHint) { S.tut.lookHint = true; hint('The hero is about to <b>LOOK</b>! Stand in the <b>gold circle</b> to hide the King behind your cape', 5, 'look', true); }
-  else if (H.mirrorLook && !S.tut.mirrorHint) { S.tut.mirrorHint = true; hint('<b>Mirror shield!</b> The hiding spot moves. Find the gold circle!', 4, 'mirror', true); }
-  return true;
-}
-function exposure() {
-  // what the hero would see right now
-  let v = 0, what = null;
-  for (const p of parts) {
-    if (p.state !== 'on') { v += kind(p) === 'head' ? 26 : 15; what = what || 'missing'; }
-    else if (p.cracks >= 2) { v += 4; what = what || 'crack'; }
-    if (p.state === 'on' && p.spare) { v += 3; what = what || 'spare_' + kind(p); }
-  }
-  return { v, what };
+  if (!quiet) say('hero', pick(LINES.heroStun), 1.6);
 }
 function updateHero(dt) {
   const h = H; h.t -= dt;
-  if (h.burn > 0 && S.mode === 'fight') { h.burn -= dt; h.hp -= 3 * dt; h.flash = Math.max(h.flash, 0.4); if (h.hp <= 0) { winRound(); return; } } h.flash = Math.max(0, h.flash - dt * 3); h.stunT = Math.max(0, h.stunT - dt);
+  if (h.burn > 0 && S.mode === 'fight') { h.burn -= dt; h.hp -= 3 * dt; h.flash = Math.max(h.flash, 0.4); if (h.hp <= 0) { winRound(); return; } }
+  h.flash = Math.max(0, h.flash - dt * 3); h.stunT = Math.max(0, h.stunT - dt);
   const home = KX + 4.4;
   if (S.mode === 'won' || h.ai === 'flee') {
     h.x += dt * 8; h.y = (h.y || 0) + (h.vy || 0) * dt; h.vy = (h.vy || 0) - 20 * dt; if (h.y < 0) { h.y = 0; h.vy = 0; }
@@ -610,15 +656,13 @@ function updateHero(dt) {
   const d = h.def;
   if (h.ai === 'enter') {
     h.x = damp(h.x, home, 2.4, dt); h.walk += dt * 9;
-    if (Math.abs(h.x - home) < 0.15) { h.ai = 'idle'; h.atkT = 2.2; h.lookT = rand(...d.look) + (S.round === 1 ? 6 : 0); }
+    if (Math.abs(h.x - home) < 0.15) { h.ai = 'idle'; h.atkT = 2.2; }
     return;
   }
   if (h.ai === 'idle') {
     h.x = damp(h.x, home, 4, dt);
-    h.atkT -= dt; h.lookT -= dt;
-    if (h.lookT <= 0 && !S.endless && (S.round <= 1 || (S.round === 2 && S.t - (S.roundStartT || 0) < 14))) h.lookT = 1.5; // round 1 has no LOOKs; round 2 teaches glue first, then hiding
-    if (h.lookT <= 0) { h.lookT = rand(...d.look) * (BDS.verseT > 0 ? 0.6 : 1) * (S.learn.soon ? 0.85 : 1); startLook(false); }
-    else if (h.atkT <= 0) {
+    h.atkT -= dt;
+    if (h.atkT <= 0) {
       h.atkT = d.atk * S.diff.heroAtk * rand(0.85, 1.15);
       const at = attachedParts(); if (!at.length) return;
       h.n = (h.n || 0) + 1;
@@ -627,7 +671,7 @@ function updateHero(dt) {
       h.ai = 'windup'; h.t = h.power ? 1.6 : 0.5;
       if (h.power) {
         say('hero', pick(LINES.heroPower).replace('{B}', kind(h.power).toUpperCase()), 1.8);
-        if (!S.tut.powerHint) { S.tut.powerHint = true; hint('<b>POWER STRIKE</b> on the flashing bone! <b>Glue it</b> or <b>ROAR</b> (1) to stun him', 5, 'power', true); }
+        if (!S.tut.powerHint) { S.tut.powerHint = true; hint('<b>POWER STRIKE</b> coming! Throw a bone at him to stop it.', 4, 'power', true); }
       } else if (rng() < 0.2) say('hero', pick(LINES.heroAttack), 1.2);
     }
   } else if (h.ai === 'windup') {
@@ -635,40 +679,24 @@ function updateHero(dt) {
   } else if (h.ai === 'lunge') {
     h.x = damp(h.x, KX + 2.4, 18, dt);
     if (h.t <= 0) {
+      // Rib Cage: a lunging hero gets stuck in the King's ribs
+      if (S.mods.relic.ribs && S.t - h.ribAt > 12) {
+        h.ribAt = S.t; h.ai = 'trapped'; h.t = 3; h.power = null; sfx.bonk(); S.shake = Math.max(S.shake, 0.3);
+        floatText('STUCK IN THE RIBS!', new THREE.Vector3(KX + 1.6, 3.4, KZ), '#e8dcc0', 40); say('hero', 'LET ME OUT!', 1.6); return;
+      }
       const tgt = h.target && h.target.state === 'on' ? h.target : weightedPart(attachedParts());
       if (tgt) { if (h.power) { tgt.cracks = Math.max(tgt.cracks, S.mods.maxC - 0.3); floatText('SNAP!', partMid(tgt).add(new THREE.Vector3(0, 0.8, 0)), '#ff6a6a', 44); } crackPart(tgt, (h.power ? 1.7 : d.crack) * S.diff.heroCrack * (1 - 0.08 * (S.lossStreak || 0)) * (S.round === 1 ? 0.8 : 1), 'hero'); }
       sfx.heroHit(); KS.flinch = 1; S.shake = Math.max(S.shake, h.power ? 0.4 : 0.15);
       h.power = null; h.ai = 'back'; h.t = 0.35;
     }
+  } else if (h.ai === 'trapped') {
+    h.x = damp(h.x, KX + 1.7, 10, dt); h.hp -= 4 * dt; h.flash = Math.max(h.flash, 0.25);
+    if (h.hp <= 0) { winRound(); return; }
+    if (h.t <= 0) { h.ai = 'back'; h.t = 0.4; }
   } else if (h.ai === 'back' || h.ai === 'stagger') {
     h.x = damp(h.x, home, 6, dt); if (h.t <= 0) h.ai = 'idle';
   } else if (h.ai === 'stun') {
-    if (h.t <= 0) { h.ai = 'idle'; h.lookT = Math.max(h.lookT, 2.5); }
-  } else if (h.ai === 'look-tell') {
-    if (h.t <= 0) { h.ai = 'look'; h.t = 1.9 * (BDS.verseT > 0 ? 1.4 : 1); h.seen = 0; h.blockedSaid = false; }
-  } else if (h.ai === 'look') {
-    const ex = exposure();
-    if (S.covering) {
-      if (!h.blockedSaid) { h.blockedSaid = true; S.stats.blocks++; say('hero', pick(LINES.heroBlocked), 1.8); if (ex.v > 0) floatText('BLOCKED!', new THREE.Vector3(IS.x, 2.6, IS.z), '#ffd23a', 40); }
-    } else if (ex.v > 0) {
-      addSus(ex.v * dt * S.diff.sus, 'look'); h.seen += dt;
-      if (h.seen > 0.3 && !h.seenSaid) { h.seenSaid = true; say('hero', pick(LINES.heroSees[ex.what] || LINES.heroSees.missing), 2); }
-    }
-    if (h.t <= 0) {
-      if (!h.seenSaid && !S.covering && ex.v === 0) { addSus(-4, 'clean'); }
-      const peekAgain = S.learn.peek && h.blockedSaid && !h.peeked;
-      h.seenSaid = false; h.ai = 'idle'; h.atkT = Math.min(h.atkT, 0.8);
-      if (peekAgain) { h.peeked = true; h.ai = 'look-tell'; h.t = 0.55; say('hero', pick(['...and AGAIN!', 'Double check!', 'Peek-a-boo!']), 1.2); sfx.look(); }
-      else h.peeked = false;
-    }
-  }
-  // passive suspicion from missing bones (he is not blind)
-  if (h.ai !== 'stun' && !h.ai.startsWith('look')) {
-    let pv = 0;
-    // a missing bone gets more obvious the longer it stays missing
-    for (const p of parts) if (p.state !== 'on') { p.missT = (p.missT || 0) + dt; pv += (kind(p) === 'head' ? 3.2 : 1.7) * Math.min(4, 1 + p.missT / 6); }
-    if (pv > 0) addSus(pv * dt * S.diff.sus, 'passive');
-    else S.sus = Math.max(0, S.sus - 2.5 * dt);
+    if (h.t <= 0) h.ai = 'idle';
   }
 }
 function weightedPart(at) {
@@ -678,6 +706,7 @@ function weightedPart(at) {
   for (const p of at) if ((r -= w(p)) < 0) return p;
   return at[0];
 }
+
 function animateHero(dt) {
   const h = H; const sc = heroScale();
   HE.hero.position.set(h.x, h.y || 0, h.z); HE.hero.scale.setScalar(sc);
@@ -690,7 +719,8 @@ function animateHero(dt) {
   if (h.ai === 'lunge') { arm = 1.0; lean = 0.25; }
   if (h.ai === 'stagger') { lean = -0.3; }
   if (h.ai === 'stun') { lean = -0.15 + Math.sin(S.rt * 8) * 0.1; arm = -0.2; shield = -0.2; HE.headG.rotation.x = Math.sin(S.rt * 6) * 0.3; } else HE.headG.rotation.x = 0;
-  if (h.ai === 'look-tell' || h.ai === 'look') { shield = h.mirrorLook ? 2.4 : 1.2; lean = 0.15; headY = Math.sin(S.rt * 4) * 0.15; }
+  if (CONE.on) { headY = clamp((CONE.ang - Math.PI) * 0.7, -0.8, 0.8); if (h.def && h.def.mirror) shield = 2.0; }
+  if (h.ai === 'trapped') { lean = Math.sin(S.rt * 14) * 0.2; arm = 2.2 + Math.sin(S.rt * 11) * 0.4; }
   if (h.ai === 'enter' && S.round > 1) arm = 2.6 + Math.sin(S.rt * 9) * 0.3;
   HE.armS.rotation.z = damp(HE.armS.rotation.z, arm, h.ai === 'lunge' ? 26 : 10, dt);
   HE.armH.rotation.z = damp(HE.armH.rotation.z, shield, 8, dt);
@@ -699,67 +729,36 @@ function animateHero(dt) {
   HE.torso.rotation.z = damp(HE.torso.rotation.z, lean, 10, dt);
   HE.headG.rotation.y = headY;
   HE.mirror.visible = !!(h.def && h.def.mirror);
-  const eyeGlow = h.ai === 'look' || h.ai === 'look-tell';
+  const eyeGlow = CONE.on;
   for (const e of HE.eyes) { e.material.color.setHex(eyeGlow ? 0xfff36a : 0x1d1030); e.scale.setScalar(eyeGlow ? 1.6 : 1); }
   HE.plume.material.color.setHSL((S.round * 0.13) % 1, 0.8, 0.55);
   if (S.mode !== 'won' && h.ai !== 'flee') HE.rig.rotation.z = damp(HE.rig.rotation.z, 0, 10, dt);
 }
 
 // ---------- the imp (you) ----------
-function nearKing() { return Math.hypot(IS.x - (KX + 0.4), IS.z - KZ) < 3.0; }
-function inCover() {
-  const r = 0.95 * S.mods.capeR;
-  return Math.hypot(IS.x - H.cover.x, IS.z - H.cover.z) < r;
-}
-function glueTarget() {
-  const at = attachedParts().filter((p) => p.cracks >= 0.3);
-  if (!at.length) return null;
-  if (H.power && H.power.state === 'on' && H.ai === 'windup' && H.power.cracks >= 0.3) return H.power;
-  return at.reduce((a, b) => (b.cracks > a.cracks ? b : a));
-}
+function nearKing() { return Math.hypot(IS.x - (KX + 0.4), IS.z - KZ) < 2.8; }
+// SPACE does one thing at a time: next to the King it pops the bone back in; anywhere else it throws the bone at the hero
 function actionPress() {
-  if (S.mode !== 'fight') return;
-  // 1) carrying a bone next to the King: pop it in
-  if (S.carry.length && nearKing()) {
-    const p = S.carry.shift();
-    attachPart(p); S.stats.pops++; if (bubbles.minion) bubbles.minion.until = 0;
-    sfx.pop(); S.shake = Math.max(S.shake, 0.25);
-    floatText('POP!', partMid(p), '#7dff6a', 62);
-    if (p.spare) say('king', LINES.kingSpare[kind(p)]); else say('king', pick(LINES.kingPop));
+  if (S.mode !== 'fight' || !S.carry.length) return;
+  if (nearKing()) popBone();
+  else if (S.round === 1 && !S.endless && (S.startAt || 1) === 1) { if (S.rt - (S.toKingAt || -9) > 3) { S.toKingAt = S.rt; hint('Take it to the <b>King</b> first!', 2.5, 'pop'); } }
+  else throwBone();
+}
+function popBone() {
+  const p = S.carry.shift();
+  attachPart(p); S.stats.pops++; if (bubbles.minion) bubbles.minion.until = 0;
+  sfx.pop(); S.shake = Math.max(S.shake, 0.25);
+  floatText('POP!', partMid(p), '#7dff6a', 62);
+  clearHint('pop');
+  if (coneSeesKing()) {
+    addSus(22, 'pop'); S.stats.seen++;
+    later(0.25, () => { if (S.mode === 'fight') say('hero', pick(LINES.heroSeesPop), 2); });
+    later(0.1, () => floatText('HE SAW THAT!', new THREE.Vector3(H.x, 3.9 * heroScale(), H.z), '#ff6a3a', 40));
+  } else {
     addSus(-5, 'pop');
-    clearHint('pop');
-    if (S.round === 1 && !S.tut.popped) { S.tut.popped = true; later(2.5, () => { if (S.mode === 'fight' && H.ai === 'idle') { H.lookT = 0; } }); }
-    return;
+    if (p.spare) say('king', LINES.kingSpare[kind(p)]); else if (rng() < 0.7) say('king', pick(LINES.kingPop));
   }
-  // 2) next to the King: glue on the beat
-  if (nearKing() && S.ringTarget) {
-    if (IS.jamT > 0) { sfx.splat(); return; }
-    if (S.glue < 7) { if (S.rt - (S.glueHintAt || -99) > 6) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 2.5, 'glue', true); } sfx.splat(); return; }
-    S.glue = Math.max(0, S.glue - 9 * (S.diff.glueUse || 1));
-    const ph = S.ringPhase; const d = Math.abs(ph - 0.82);
-    const p = S.ringTarget; const wp = partMid(p);
-    let q;
-    if (d < 0.08) { q = 2; S.stats.perfects++; p.cracks = Math.max(0, p.cracks - 1.25 * S.mods.glueFix); floatText('PERFECT!', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#7dff6a', 46); addGlueBlob(p); addGlueBlob(p); }
-    else if (d < 0.17) { q = 1; S.stats.goods++; p.cracks = Math.max(0, p.cracks - 0.75 * S.mods.glueFix); floatText('GOOD', wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)), '#c8ffb8', 36); addGlueBlob(p); }
-    else { q = 0; S.stats.splats++; S.glue += 5; addSus(1.0, 'splat'); S.offs = (S.offs || []).filter((t) => S.rt - t < 2.5); S.offs.push(S.rt); const fw = wp.clone().add(new THREE.Vector3(1.7, 0.4, 0.6)); if (S.offs.length >= 4 && S.round >= 2) { S.offs = []; IS.jamT = 1.6; floatText('BRUSH STUCK!', fw, '#ff9a3a', 34); if (!S.tut.stuckHint) { S.tut.stuckHint = true; hint('Mashing jams the brush! Press <b>SPACE</b> once, when the white ring meets the green one.', 4, 'beat', true); } } else floatText('OFF BEAT', fw, '#ffb36a', 30); if (!S.tut.beatHint && S.stats.splats >= 2) { S.tut.beatHint = true; hint('Press <b>SPACE</b> when the white ring <b>meets the green ring</b>. Off-beat dabs waste glue.', 4, 'beat'); } }
-    if (q) { sfx.glue(q); glueSplat(wp, q === 2 ? 10 : 5); IS.brushT = 0.25; } else sfx.splat();
-    S.ringPhase = 0; S.beamT = 0.18;
-    S.tut.glued = true; clearHint('glue1');
-    return;
-  }
-  // 3) anywhere else: dash
-  dash();
-}
-function dash() {
-  if (S.mode !== 'fight' || IS.dashCd > 0) return;
-  IS.dash = 0.17; IS.dashCd = S.mods.dashCd; sfx.dash();
-}
-const glueBlobGeo = new THREE.IcosahedronGeometry(0.11, 0);
-function addGlueBlob(p) {
-  if (p.glueBlobs.length >= 6) return;
-  const lines = p.crackLines.filter((c) => c.visible); const src = lines.length ? pick(lines) : pick(p.crackLines);
-  const b = new THREE.Mesh(glueBlobGeo, glueMat); b.position.copy(src.position); b.scale.set(1.4, 0.7, 1.2); b.rotation.set(rng() * 3, rng() * 3, 0);
-  p.g.add(b); p.glueBlobs.push(b);
+  if (S.round === 1 && !S.endless && !S.tut.popped) { S.tut.popped = true; S.coneFrom = Math.min(S.coneFrom, S.t + 3.5); }
 }
 function updateImp(dt) {
   let ix = 0, iz = 0;
@@ -780,70 +779,35 @@ function updateImp(dt) {
   if (dirMove) { const dx = dirMove.x - IS.x, dz = dirMove.z - IS.z, d = Math.hypot(dx, dz); if (d > 0.12) { ix = dx / d; iz = dz / d; } else { ix = 0; iz = 0; } }
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const sp = 5.4 * S.mods.speed * (S.carry.length ? 0.92 : 1);
-  IS.dash -= dt; IS.dashCd -= dt; IS.jamT = Math.max(0, (IS.jamT || 0) - dt);
-  const tvx = ix * sp, tvz = iz * sp;
-  IS.vx = damp(IS.vx, tvx, 14, dt); IS.vz = damp(IS.vz, tvz, 14, dt);
-  let mx = IS.vx, mz = IS.vz;
-  if (IS.dash > 0) { const dl = Math.hypot(IS.vx, IS.vz) || 1; const dx = len > 0.1 ? ix : Math.cos(IS.face), dz = len > 0.1 ? iz : -Math.sin(IS.face); const n = Math.hypot(dx, dz) || 1; mx = (dx / n) * 15; mz = (dz / n) * 15; }
+  IS.throwT = Math.max(0, IS.throwT - dt);
+  IS.vx = damp(IS.vx, ix * sp, 14, dt); IS.vz = damp(IS.vz, iz * sp, 14, dt);
+  const mx = IS.vx, mz = IS.vz;
   const ox = IS.x, oz = IS.z;
   IS.x = clamp(IS.x + mx * dt, BOUNDS.x0, BOUNDS.x1); IS.z = clamp(IS.z + mz * dt, BOUNDS.z0, BOUNDS.z1);
   // never walk off the screen (narrow windows and phones see less of the room)
   if (!dirCam) { const [sx, sy] = scr(_v2.set(IS.x, 0.4, IS.z)); if (sx < 28 || sx > W() - 28 || sy > WH() - 14) { const [ux, uy] = scr(_v2.set(ox, 0.4, IS.z)); if (!(ux < 28 || ux > W() - 28 || uy > WH() - 14)) IS.x = ox; else { const [vx2, vy2] = scr(_v2.set(IS.x, 0.4, oz)); if (!(vx2 < 28 || vx2 > W() - 28 || vy2 > WH() - 14)) IS.z = oz; else { IS.x = ox; IS.z = oz; } } } }
-  // don't walk through the King, the hero, the cauldron or the chest
-  for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CAUL.x, CAUL.z, 1.1], [CHEST.x, CHEST.z, 1.25]]) {
+  // don't walk through the King, the hero or the chest
+  for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CHEST.x, CHEST.z, 1.25]]) {
     const dx = IS.x - cx, dz = IS.z - cz, d = Math.hypot(dx, dz);
     if (d < r && d > 0.001) { IS.x = cx + (dx / d) * r; IS.z = cz + (dz / d) * r; }
   }
-  if (Math.hypot(mx, mz) > 0.5) IS.face = Math.atan2(-mz, mx);
-  if (S.mode !== 'fight') return;
-  // refill glue
-  if (Math.hypot(IS.x - CAUL.x, IS.z - CAUL.z) < 1.55 && S.glue < S.glueMax) {
-    S.glue = Math.min(S.glueMax, S.glue + 75 * dt);
-    if ((S.slurpT = (S.slurpT || 0) - dt) < 0) { S.slurpT = 0.3; sfx.slurp(); }
-    clearHint('glue');
-  }
-  // spares from the chest
-  const shattered = parts.filter((p) => p.state === 'shattered');
-  if (shattered.length && Math.hypot(IS.x - CHEST.x, IS.z - CHEST.z) < 1.6) {
-    while (shattered.length && S.carry.length < 2) {
-      const p = shattered.shift(); setSpare(p, true); p.cracks = 0; p.g.visible = true; p.state = 'carried'; S.carry.push(p); sfx.catch();
-      clearHint('chest');
-      hint('Got a <b>' + SPARE_NAME[kind(p)].toLowerCase() + '</b>! Pop it in by the King: it turns his attack into <b>' + SPARE_FX[kind(p)].name + '</b>', 4, 'pop');
-    }
-  }
-  // bonk sidekicks with a dash
-  if (IS.dash > -0.05) {
-    if (SQS.on && SQS.stunT <= 0 && Math.hypot(IS.x - SQS.x, IS.z - SQS.z) < 1.0) { SQS.stunT = S.learn.duck ? 5 : 8; SQS.ai = 'idle'; sfx.bonk(); S.stats.bonks++; say('squire', pick(LINES.squireBonk)); floatText('BONK!', new THREE.Vector3(SQS.x, 2, SQS.z), '#ffd23a', 44); clearHint('squire'); }
-    if (BDS.on && BDS.stunT <= 0 && Math.hypot(IS.x - BDS.x, IS.z - BDS.z) < 1.0) { BDS.stunT = 10; BDS.verseT = 0; sfx.bonk(); S.stats.bonks++; say('bard', pick(LINES.bardBonk)); floatText('BONK!', new THREE.Vector3(BDS.x, 2.4, BDS.z), '#ffd23a', 44); clearHint('bard'); }
-  }
-  // the cape
-  const looking = H.ai === 'look' || H.ai === 'look-tell';
-  S.covering = looking && inCover();
-  S.cape = damp(S.cape, S.covering ? 1 : 0, 12, dt);
-  if (S.covering && !S.wasCovering) { sfx.cape(); if (rng() < 0.5) say('minion', pick(LINES.minionCover), 1.6); }
-  S.wasCovering = S.covering;
-  // glue ring timing
-  S.ringTarget = nearKing() && !S.carry.length && (S.round >= 2 || S.endless) ? glueTarget() : null;
-  if (S.ringTarget) { S.ringPhase += dt / (0.85 / (S.learn.offbeat ? 1.12 : 1)); if (S.ringPhase > 1.0) S.ringPhase = 0; }
-  else S.ringPhase = 0;
-  if (S.ringTarget && !S.tut.glued && !S.tut.glueHint) { S.tut.glueHint = true; hint('Cracks! Press <b>SPACE</b> when the white ring <b>closes on the green ring</b>', 8, 'glue1'); }
-  if (S.glue < 20 && !S.tut.lowGlue) { S.tut.lowGlue = true; hint('Glue is low. Refill at the <b>green cauldron</b>', 4, 'glue'); }
+  if (Math.hypot(mx, mz) > 0.5 && IS.throwT <= 0) IS.face = Math.atan2(-mz, mx);
 }
 function animateImp(dt) {
   const g = IM.imp; g.position.set(IS.x, 0, IS.z);
-  g.rotation.y = damp(g.rotation.y, S.covering ? Math.atan2(-(H.x - IS.x) * 0 - 0, 1) + Math.atan2(-(H.z - IS.z), H.x - IS.x) : IS.face, 14, dt);
+  g.rotation.y = damp(g.rotation.y, IS.face, 14, dt);
   const moving = Math.hypot(IS.vx, IS.vz) > 0.5;
   IS.walk += dt * (moving ? 16 : 3);
   IM.rig.position.y = moving ? Math.abs(Math.sin(IS.walk)) * 0.16 : Math.sin(IS.walk) * 0.03;
   IM.feet[0].position.x = 0.03 + (moving ? Math.sin(IS.walk) * 0.12 : 0); IM.feet[1].position.x = 0.03 - (moving ? Math.sin(IS.walk) * 0.12 : 0);
-  IM.wings.forEach((w, i) => (w.rotation.y = Math.sin(S.rt * 18 + i * 3) * (IS.dash > 0 ? 0.9 : 0.3)));
-  IM.rig.rotation.z = IS.dash > 0 ? -0.5 : damp(IM.rig.rotation.z, moving ? -0.15 : 0, 10, dt);
-  IS.brushT = Math.max(0, (IS.brushT || 0) - dt);
-  IM.brush.rotation.z = -0.5 + (IS.brushT > 0 ? -1.4 * Math.sin(IS.brushT * 25) : 0);
-  IM.capeG.visible = S.cape > 0.03; IM.capeG.scale.set(1, Math.max(0.01, S.cape), Math.max(0.01, S.cape));
-  IM.ring.material.color.setHex(S.ringTarget ? 0x7dff6a : S.carry.length ? 0xffd23a : 0x7dff6a);
-  IM.ring.material.opacity = nearKing() && (S.ringTarget || S.carry.length) ? 0.95 : 0.5;
-  // carried bones bob above the imp's head
+  IM.wings.forEach((w, i) => (w.rotation.y = Math.sin(S.rt * 18 + i * 3) * (IS.throwT > 0 ? 0.9 : 0.3)));
+  IM.rig.rotation.z = IS.throwT > 0 ? 0.35 : damp(IM.rig.rotation.z, moving ? -0.15 : 0, 10, dt);
+  IM.brush.rotation.z = -0.5 + (IS.throwT > 0 ? -1.6 * Math.sin((0.3 - IS.throwT) * 10) : 0);
+  IM.capeG.visible = false;
+  const near = nearKing() && S.carry.length;
+  IM.ring.material.color.setHex(near ? 0x7dff6a : S.carry.length ? 0xffd23a : 0x7dff6a);
+  IM.ring.material.opacity = near ? 0.95 : S.carry.length ? 0.75 : 0.4;
+  // a carried bone bobs above the imp's head
   S.carry.forEach((p, i) => {
     if (p.g.parent !== scene) scene.add(p.g);
     p.g.visible = true;
@@ -853,30 +817,120 @@ function animateImp(dt) {
   });
 }
 
+// ---------- the gaze ----------
+function updateCones(dt) {
+  const d = H.def || {};
+  const fighting = S.mode === 'fight' && H.ai !== 'enter';
+  const busy = ['stun', 'trapped', 'lunge', 'noticed', 'flee'].includes(H.ai);
+  const night = S.mods.relic.night ? 0.6 : 1;
+  const bard = BDS.on && BDS.verseT > 0 && BDS.stunT <= 0 ? 1.5 : 1;
+  const sweep = (d.sweep || 0.5) * S.diff.sweep * (S.learn.soon ? 1.15 : 1);
+  CONE.on = fighting && !busy && S.t >= S.coneFrom;
+  if (CONE.on || fighting) H.ph += dt * sweep;
+  CONE.x = H.x - 0.2; CONE.z = H.z;
+  CONE.ang = Math.PI + 1.1 * Math.sin(H.ph);
+  CONE.w = (d.cone || 0.27) * night * bard;
+  // the mirror shield sees what is behind him
+  CONE2.on = CONE.on && !!d.mirror;
+  CONE2.x = CONE.x; CONE2.z = CONE.z; CONE2.ang = 0.85 * Math.sin(H.ph * 0.8 + 1.3); CONE2.w = 0.22 * night;
+  // the squire watches YOU
+  SQCONE.on = fighting && SQS.on && SQS.stunT <= 0 && S.t >= S.coneFrom;
+  if (SQS.on) { SQCONE.x = SQS.x; SQCONE.z = SQS.z; const want = Math.atan2(IS.z - SQS.z, IS.x - SQS.x); let da = Math.atan2(Math.sin(want - SQCONE.ang), Math.cos(want - SQCONE.ang)); SQCONE.ang += clamp(da, -0.55 * dt, 0.55 * dt); SQCONE.w = 0.17 * night; SQCONE.r = 6; }
+  if (!fighting) return;
+  // what the gaze sees
+  let rate = 0, why = null, line = null;
+  const missing = parts.filter((p) => p.state !== 'on');
+  for (const c of CONES) {
+    if (!c.on) { c.alarm = 0; continue; }
+    let r = 0;
+    if (missing.length && (inCone(c, KX + 0.3, KZ) || inCone(c, KX + 0.9, KZ + 0.6))) { r += missing.some((p) => kind(p) === 'head') ? 21 : 15; why = why || 'missing'; line = line || 'missing'; }
+    if (S.carry.length && inCone(c, IS.x, IS.z)) { r += 12; why = why || (c === SQCONE ? 'squire' : 'carry'); line = line || 'carry'; }
+    for (const f of flyers) if (inCone(c, f.p.g.position.x, f.p.g.position.z)) { r += 4; why = why || 'flying'; }
+    if (c === SQCONE) r *= 0.5;
+    c.alarm = damp(c.alarm, r > 0 ? 1 : 0, 10, dt);
+    rate += r;
+  }
+  if (rate > 0) {
+    addSus(rate * dt * S.diff.sus, why);
+    if (line && S.rt - (S.seenLineAt || -9) > 4) { S.seenLineAt = S.rt; if (line === 'missing') say('hero', pick(LINES.heroSees.missing), 2); else say(SQCONE.alarm > 0.5 ? 'squire' : 'hero', SQCONE.alarm > 0.5 ? pick(LINES.squirePoint).replace('{B}', 'GOBLIN') : pick(LINES.heroSeesCarry), 2); if (SQCONE.alarm > 0.5) { SQS.ai = 'point'; SQS.t = 1.2; } }
+  } else S.sus = Math.max(0, S.sus - 4 * dt);
+  if (SQS.ai === 'point') { SQS.t -= dt; if (SQS.t <= 0) SQS.ai = 'idle'; }
+  if (CONE.on && !S.tut.coneHint) { S.tut.coneHint = true; hint('His <b>gaze</b>! Never let it see a missing bone.', 5, 'cone', true); }
+}
+function drawCones(dt) {
+  for (const c of CONES) {
+    c.vis = damp(c.vis, c.on ? 1 : 0, 8, dt);
+    c.g.visible = c.vis > 0.02;
+    if (!c.g.visible) continue;
+    c.g.position.set(c.x, 0.045 + (c === SQCONE ? 0.004 : c === CONE2 ? 0.002 : 0), c.z);
+    c.g.rotation.y = -c.ang;
+    const sy = Math.tan(c.w) / Math.tan(CONE_BASE);
+    c.fill.scale.set(c.r, c.r * sy, 1); c.edge.scale.set(c.r, c.r * sy, 1);
+    const a = c.alarm;
+    c.fill.material.color.setHex(a > 0.5 ? 0xff5a3a : c.col); c.edge.material.color.setHex(a > 0.5 ? 0xff5a3a : c.col);
+    c.fill.material.opacity = c.vis * (0.3 + 0.18 * a + 0.04 * Math.sin(S.rt * 6));
+    c.edge.material.opacity = c.vis * (0.8 + 0.2 * a);
+    for (const ln of c.g.children) if (ln.userData.side) { const ang = ln.userData.side * c.w; ln.scale.set(c.r, 1, 1); ln.position.set(Math.cos(ang) * c.r / 2, 0.003, -Math.sin(ang) * c.r / 2); ln.rotation.z = ang; ln.material.color.setHex(a > 0.5 ? 0xff5a3a : c.col); ln.material.opacity = c.vis * 0.85; }
+  }
+}
+
+// ---------- Calcium Golem (relic) ----------
+const GO = { on: false, x: -6, z: 2.6, cd: 4, carry: null, f: null, g: new THREE.Group(), walk: 0 };
+{
+  const bm = M(0xeadfc8), dk = M(0x5a4a3a);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.6, 0.4), bm); body.position.y = 0.75; GO.g.add(body);
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 0), bm); head.position.y = 1.3; GO.g.add(head);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), dk); e.position.set(0.2, 1.34, s * 0.09); GO.g.add(e); }
+  GO.legs = [-1, 1].map((s) => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 6), bm); l.position.set(0, 0.25, s * 0.13); GO.g.add(l); return l; });
+  GO.arms = [-1, 1].map((s) => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 6), bm); l.position.set(0, 0.8, s * 0.36); l.rotation.x = s * 0.3; GO.g.add(l); return l; });
+  GO.g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  GO.g.visible = false; scene.add(GO.g);
+}
+function updateGolem(dt) {
+  if (!GO.on || S.mode !== 'fight') return;
+  GO.cd -= dt;
+  let tx = -6, tz = 2.6;
+  if (GO.carry) { tx = KX + 1.3; tz = 1.0; }
+  else if (GO.f && flyers.includes(GO.f)) { tx = GO.f.land.x; tz = GO.f.land.z; }
+  else {
+    GO.f = null;
+    if (GO.cd <= 0) GO.f = flyers.find((f) => Math.hypot(f.land.x - IS.x, f.land.z - IS.z) > 3.2 && Math.hypot(f.land.x - GO.x, f.land.z - GO.z) / 3.6 < f.T - f.t + 0.1) || null;
+  }
+  const dx = tx - GO.x, dz = tz - GO.z, d = Math.hypot(dx, dz);
+  if (d > 0.1) { const sp = Math.min(3.6, d / dt); GO.x += (dx / d) * sp * dt; GO.z += (dz / d) * sp * dt; GO.walk += dt * 12; GO.g.rotation.y = Math.atan2(-dz, dx); }
+  if (GO.f && !GO.carry && flyers.includes(GO.f)) {
+    const p = GO.f.p; if (p.vel.y < 0 && p.g.position.y < 2.2 && Math.hypot(p.g.position.x - GO.x, p.g.position.z - GO.z) < 0.95) {
+      const i = flyers.indexOf(GO.f); GO.f.marker.visible = false; flyers.splice(i, 1); p.state = 'carried'; GO.carry = p; GO.f = null; GO.cd = 12; S.stats.golem++; sfx.catch();
+      floatText('GOLEM CATCH!', new THREE.Vector3(GO.x, 2.2, GO.z), '#e8dcc0', 36); say('minion', 'Good golem!', 1.4);
+    }
+  }
+  if (GO.carry) {
+    const p = GO.carry; p.g.position.set(GO.x, 1.9, GO.z); p.g.scale.setScalar(0.6);
+    if (Math.hypot(GO.x - (KX + 1.3), GO.z - 1.0) < 0.3) { GO.carry = null; attachPart(p); sfx.pop(); floatText('POP!', partMid(p), '#7dff6a', 48); if (coneSeesKing()) { addSus(20, 'pop'); say('hero', pick(LINES.heroSeesPop), 2); } }
+  }
+}
+function animateGolem() {
+  GO.g.visible = GO.on && S.mode !== 'title';
+  if (!GO.g.visible) return;
+  GO.g.position.set(GO.x, Math.abs(Math.sin(GO.walk)) * 0.06, GO.z);
+  GO.legs[0].rotation.z = Math.sin(GO.walk) * 0.5; GO.legs[1].rotation.z = -Math.sin(GO.walk) * 0.5;
+}
+
 // ---------- squire & bard ----------
 function updateSidekicks(dt) {
   SQS.stunT = Math.max(0, SQS.stunT - dt); BDS.stunT = Math.max(0, BDS.stunT - dt); BDS.verseT = Math.max(0, BDS.verseT - dt);
   if (S.mode !== 'fight' || H.ai === 'enter') return;
-  if (SQS.on && SQS.stunT <= 0) {
-    SQS.t -= dt;
-    if (SQS.ai === 'idle' && SQS.t <= 0) {
-      const at = attachedParts(); const worst = missingParts()[0] || (at.length ? at.reduce((a, b) => (b.cracks > a.cracks ? b : a)) : null);
-      if (worst && (worst.state !== 'on' || worst.cracks >= 1)) {
-        SQS.ai = 'point'; SQS.t = 1.2; SQS.target = worst;
-        say('squire', pick(LINES.squirePoint).replace('{B}', kind(worst).toUpperCase()), 1.8);
-        if (!S.tut.squireHint) { S.tut.squireHint = true; hint('The <b>squire</b> points out cracks! <b>Dash into him</b> (SHIFT, or SPACE away from the King) to bonk him', 6, 'squire', true); }
-      } else SQS.t = 2;
-    } else if (SQS.ai === 'point' && SQS.t <= 0) { SQS.ai = 'idle'; SQS.t = rand(7, 10); if (!startLook(true)) H.lookT = Math.min(H.lookT, 0.6); }
-  }
+  if (SQS.on && !S.tut.squireHint && S.t >= S.coneFrom) { S.tut.squireHint = true; hint('The <b>squire</b> watches YOU. Throw a bone at him!', 5, 'squire', true); }
   if (BDS.on && BDS.stunT <= 0) {
     BDS.t -= dt;
     if (BDS.t <= 0 && BDS.verseT <= 0) {
       BDS.verseT = 4; BDS.t = rand(9, 12);
       say('bard', pick(LINES.bardVerse), 3.8);
-      if (!S.tut.bardHint) { S.tut.bardHint = true; hint('While the <b>bard</b> sings, suspicion rises <b>twice as fast</b>. Dash into him!', 6, 'bard', true); }
+      if (!S.tut.bardHint) { S.tut.bardHint = true; hint('While the <b>bard</b> sings, the gaze is wider. Throw a bone at him!', 5, 'bard', true); }
     }
   }
 }
+
 function animateSidekicks(dt) {
   SQ.g.visible = SQS.on; BD.g.visible = BDS.on;
   if (SQS.on) {
@@ -903,61 +957,68 @@ function clearTalk() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove()); floatsLive.length = 0;
 }
 function snapRound() {
-  S.snap = { round: S.round, mods: Object.assign({}, S.mods), glueMax: S.glueMax, glue: S.glue, spares: S.spares, cardCount: Object.assign({}, S.cardCount), learn: Object.assign({}, S.learn), stats: Object.assign({}, S.stats), sus: S.sus, endless: S.endless, parts: parts.map((p) => ({ cracks: p.cracks, spare: p.spare, state: p.state })) };
+  S.snap = { round: S.round, mods: JSON.parse(JSON.stringify(S.mods)), spares: S.spares, cardCount: Object.assign({}, S.cardCount), learn: Object.assign({}, S.learn), stats: Object.assign({}, S.stats), sus: S.sus, endless: S.endless, golem: GO.on, parts: parts.map((p) => ({ cracks: p.cracks, spare: p.spare, state: p.state })) };
 }
 function retryRound() {
   const s = S.snap; if (!s) { startRun(S.diff.key); return; }
-  S.round = s.round; S.mods = Object.assign({}, s.mods); S.glueMax = s.glueMax; S.glue = s.glue; S.spares = s.spares; S.cardCount = Object.assign({}, s.cardCount); S.learn = Object.assign({}, s.learn);
-  S.stats = Object.assign({}, s.stats); S.sus = s.sus; S.endless = s.endless; S.loseReason = '';
-  for (const f of flyers) f.marker.visible = false; flyers.length = 0;
+  S.round = s.round; S.mods = JSON.parse(JSON.stringify(s.mods)); S.spares = s.spares; S.cardCount = Object.assign({}, s.cardCount); S.learn = Object.assign({}, s.learn);
+  S.stats = Object.assign({}, s.stats); S.sus = s.sus; S.endless = s.endless; S.loseReason = ''; GO.on = s.golem;
+  for (const f of flyers) f.marker.visible = false; flyers.length = 0; thrown.length = 0;
   parts.forEach((p, i) => { attachPart(p, true); clearGlue(p); setSpare(p, s.parts[i].spare); p.cracks = s.parts[i].cracks; if (s.parts[i].state !== 'on') p.state = s.parts[i].state; });
   S.retries = (S.retries || 0) + 1;
-  // losing the same round again: the Royal Infirmary slips you a spare and the hero comes back a little weaker
-  S.lossStreak = Math.min(5, (S.lossStreak || 0) + 1); S.spares += S.lossStreak;
+  // losing the same round again: one more spare bone each time, and the hero comes back a little weaker
+  S.lossStreak = Math.min(4, (S.lossStreak || 0) + 1); S.spares += 1;
   closeOverlay(); clearHint(); musicStart(); setupRound(true);
 }
+function setNight() {
+  const n = !!S.mods.relic.night;
+  hemi.intensity = n ? 0.75 : 1.4; sun.intensity = n ? 1.1 : 2.3;
+}
 function setupRound(retry) {
-  S.r1Hold = 0; S.r1HoldAt = 0; S.r1HoldMsg = 0; S.r1Late = 0; S.r1Gift = 0; S.bashed = [];
+  S.bashed = [];
   if (!retry) snapRound();
   clearTalk();
-  timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round);
+  timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round); setNight();
   const d = H.def = roundDef(S.round);
   if (!retry) S.lossStreak = 0;
-  H.hpMax = H.hp = Math.round(d.hp * S.diff.hp * (1 - 0.1 * (S.lossStreak || 0)));
-  H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lastStunAt = -99; H.lookN = 0; H.n = 0; H.flash = 0; H.burn = 0;
+  H.hpMax = H.hp = Math.round(d.hp * S.diff.hp * (1 - 0.08 * (S.lossStreak || 0)));
+  H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lastStunAt = -99; H.n = 0; H.flash = 0; H.burn = 0; H.ph = rand(-0.6, 0.6); H.ribAt = -99;
   HE.rig.rotation.set(0, 0, 0);
-  chooseCover();
-  KS.ai = 'wait'; KS.attack = null; KS.n = 0; KS.forceSnap = false; KS.queued = null;
-  SQS.on = !!d.squire; SQS.stunT = 0; SQS.ai = 'idle'; SQS.t = rand(6, 8);
+  KS.ai = 'wait'; KS.attack = null; KS.n = 0; KS.forceSnap = false; KS.boomT = 7;
+  SQS.on = !!d.squire; SQS.stunT = 0; SQS.ai = 'idle'; SQS.t = rand(6, 8); SQCONE.ang = Math.PI;
   BDS.on = !!d.bard; BDS.stunT = 0; BDS.verseT = 0; BDS.t = rand(6, 8);
   for (const f of flyers) { f.marker.visible = false; if (f.p.state === 'flying') { f.p.state = 'shattered'; f.p.g.visible = false; } } flyers.length = 0;
+  for (const o of thrown) { o.p.state = 'shattered'; o.p.g.visible = false; } thrown.length = 0;
+  if (GO.carry) { GO.carry.state = 'shattered'; GO.carry = null; } GO.f = null; GO.x = -6; GO.z = 2.6; GO.cd = 4;
   // between rounds the Royal Infirmary puts him back together
   for (const p of parts) { if (p.state !== 'on') { attachPart(p, true); p.cracks = 0; } else p.cracks = Math.max(0, p.cracks - 1); }
   S.carry = []; IS.x = KX - 1.8; IS.z = 1.9; IS.vx = IS.vz = 0;
-  if (S.mods.nap) S.glue = S.glueMax; else S.glue = Math.max(S.glue, S.glueMax * 0.65);
-  S.sus = Math.min(12, Math.max(0, S.sus * 0.15));
+  S.sus = Math.min(10, Math.max(0, S.sus * 0.15));
   const noSpare = S.spares < 1 && S.round > 1; if (noSpare) S.spares = 1;
+  // round 1: his gaze joins after your first pop (or after half a minute)
+  S.coneFrom = S.round === 1 && !S.endless ? 1e9 : S.t + 4;
+  if (S.round === 1 && !S.endless) later(30, () => { if (S.coneFrom > 1e8) S.coneFrom = S.t; });
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
   $('heroName').innerHTML = S.heroNameHtml = '<span class="rw">ROUND </span><span class="rs">R</span>' + S.round + ' · <span class="hn">SIR </span>BRANNOC ' + d.title.toUpperCase();
   later(2.1, () => say('hero', (S.startAt > 1 && /^Five times/.test(d.intro)) ? "I'm BACK. I've been doing push-ups." : d.intro, 3.2));
   later(3.5, () => say('king', d.king, 3));
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
   if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
-  if (S.round > 1) clearHint();
   if (!retry && S.lastLearn) S.lastLearn = null;
-  if (noSpare) later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>. Catch everything!', 4, 'spare1'));
-  { const nw = S.endless ? '' : ({ 1: 'NEW: catch his falling bones', 2: 'NEW: glue on the beat, and hide him when the hero LOOKS', 3: 'NEW: a squire who spots cracks. Dash into him!' })[S.round]; banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title + (nw ? '<br><b>' + nw + '</b>' : '')); }
-  updateTray(true);
+  if (noSpare) later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>.', 4, 'spare1'));
+  { const nw = S.endless ? '' : ({ 1: 'Catch his bones. Pop them back in.', 2: 'NEW: SPACE away from the King THROWS the bone', 3: 'NEW: a squire who watches YOU', 4: 'NEW: power strikes', 5: 'NEW: a bard. His song widens the gaze', 7: 'NEW: the mirror shield sees behind him' })[S.round]; banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title + (nw ? '<br><b>' + nw + '</b>' : '')); }
+  if (S.round === 2 && !S.endless && !S.tut.throwHint) later(9, () => { if (S.mode === 'fight' && !S.tut.thrown) { S.tut.throwHint = true; hint('Holding a bone? <b>SPACE</b> away from the King throws it at the hero!', 5, 'throw'); } });
 }
 function startRun(diffKey, startAt = 1) {
   S.diff = DIFFS[diffKey] || DIFFS.normal; S.startAt = startAt;
   rng = mulberry32(+(params.get('seed') || ((Date.now() % 1e9) | 0)));
   resetRun();
   S.tutRun = S.firstRun;
-  S.tut = S.firstRun ? {} : { whisperHint: true, whispered: 1, glueHint: true, glued: true, catchHint: true, caught: true, lookHint: true, firstSnap: true, forced: true, popped: true, lowGlue: true, shatter: false, spareHint: false };
+  const known = { catchHint: true, caught: true, firstSnap: true, forced: true, popped: true, coneHint: true, spareHint: true, thrown: true };
+  S.tut = S.firstRun ? {} : Object.assign({}, known);
   if (startAt > 1) {
     // practice start: skip the lessons and take one random gift per round skipped
-    S.tut = { whisperHint: true, whispered: 1, glueHint: true, glued: true, catchHint: true, caught: true, lookHint: true, firstSnap: true, forced: true, popped: true, lowGlue: true, shatter: false, spareHint: false, selfHint: true };
+    S.tut = Object.assign({}, known);
     for (let r = 1; r < startAt; r++) { const pool = CARDS.filter((c) => !c.max || (S.cardCount[c.id] || 0) < c.max); applyCard(pool[Math.floor(rng() * pool.length)]); }
     S.round = startAt; S.tutRun = false;
   }
@@ -968,35 +1029,26 @@ function startRun(diffKey, startAt = 1) {
   setupRound();
 }
 // after each round the hero learns one counter to what you did most
-const LEARN_SHORT = { guard: () => 'his shield blocks half of ' + (ATTACKS.find((a) => a.key === S.learn.guard) || { name: 'it' }).name + '. Mix your whispers!', soon: () => 'he looks again sooner.', peek: () => 'he peeks twice after a blocked look.', far: () => 'he hits harder and bones fly farther.', offbeat: () => 'he hums off-beat: the glue beat is faster.', duck: () => 'his squire ducks faster.' };
-const WHY_TXT = { look: 'he SEES cracks or a missing bone!', passive: 'cracks showing', snap: 'a bone snapped!', shatter: 'a bone shattered!', splat: 'off-beat glue' };
 function heroLearns() {
   const s = S.stats, z = S.stats0 || {}; const d = (k) => (s[k] || 0) - (z[k] || 0);
-  const top = ATTACKS.map((a) => [a, d('w_' + a.key)]).sort((x, y) => y[1] - x[1])[0];
-  // the shield follows your habit: mix your whispers and he drops it
-  let dropped = false; if (S.learn.guard && (top[0].key !== S.learn.guard || top[1] < 5)) { S.learn.guard = null; dropped = true; }
   const opts = [
-    ['guard', top[1], 5, (n) => 'you whispered ' + top[0].name + ' ' + n + ' times, so now his shield blocks half of it. Mix it up!', top[0].key],
-    ['soon', d('pops'), 2, (n) => 'you popped ' + n + (n === 1 ? ' bone' : ' bones') + ' back in, so now he looks again sooner.'],
-    ['peek', d('blocks'), 1, (n) => 'your cape blocked his look ' + (n === 1 ? 'once' : n + ' times') + ', so now he peeks twice.'],
-    ['far', d('catches'), 1, (n) => 'bones vanished in mid-air ' + (n === 1 ? 'once' : n + ' times') + '. He blames the wind, so now he swings harder and they fly farther.'],
-    ['offbeat', d('perfects'), 2, (n) => 'you landed ' + n + ' perfect glue dabs, so now he hums off-beat and the glue beat is faster.'],
-    ['duck', d('bonks'), 1, (n) => 'you bonked his friends ' + n + ' times, so now his squire ducks faster.'],
+    ['helmet', d('hits'), 3, (n) => 'you hit him with ' + n + ' bones, so now he wears a cooking pot: thrown bones hurt less.'],
+    ['soon', d('pops'), 4, (n) => 'you popped ' + n + ' bones back in, so now his gaze sweeps faster.'],
+    ['far', d('catches'), 4, (n) => 'bones vanished in mid-air ' + n + ' times. He blames the wind: they fly farther now.'],
+    ['duck', d('bonks'), 2, (n) => 'you bonked his friends ' + n + ' times, so now they get up faster.'],
   ].filter((o) => !S.learn[o[0]] && o[1] >= o[2]).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
-  if (!opts.length && dropped) return 'nothing. You mixed your whispers, so he dropped his shield trick.';
   if (!opts.length) return pick(['nothing he can use. He wrote it all down anyway.', 'nothing new. He blames his helmet.', 'nothing. He is very annoyed about it.']);
-  S.learn[opts[0][0]] = opts[0][4] || true; S.lastLearn = opts[0][0]; return opts[0][3](opts[0][1]);
+  S.learn[opts[0][0]] = true; S.lastLearn = opts[0][0]; return opts[0][3](opts[0][1]);
 }
 function winRound() {
   if (S.mode !== 'fight') return;
-  if (S.r1HoldMsg && S.heroNameHtml) $('heroName').innerHTML = S.heroNameHtml;
   clearHint(); clearTalk(); S.mode = 'won'; S.modeT = 0; H.ai = 'flee'; H.vy = 10; H.power = null;
   sfx.win(); flash(0.35, '#ffd23a'); banner('ROUND WON!', parts.some((p) => p.state !== 'on') ? 'He ran before he could count the bones.' : pick(['The hero flees!', 'He suspects nothing!', 'Still in one piece!']));
   later(1.5, () => say('hero', pick(LINES.heroFlee), 2.0));
   later(2.1, () => say('king', pick(LINES.kingWin), 2.4));
   // bones still in the air when the hero flees: the Royal Infirmary collects them (no spare used)
   for (const f of flyers) { f.marker.visible = false; f.p.state = 'shattered'; f.p.g.visible = false; } flyers.length = 0;
-  const rt = Math.round(S.t - (S.roundStartT || S.t));
+  for (const o of thrown) { o.p.state = 'shattered'; o.p.g.visible = false; } thrown.length = 0;
   (S.hist = S.hist || []).push({ r: S.round, sus: Math.round(S.sus), spares: S.spares });
   S.learned = heroLearns();
   saveBest();
@@ -1012,6 +1064,7 @@ function lose(reason) {
   saveBest();
   later(2.2, showLose);
 }
+
 function saveBest() {
   if ((S.startAt || 1) > 1) return;
   try { const k = 'dkbb_best_' + S.diff.key; const b = +(localStorage.getItem(k) || 0); const v = S.mode === 'won' ? S.round : S.round - 1; if (v > b) localStorage.setItem(k, v); } catch (e) {}
@@ -1032,14 +1085,13 @@ function showTitle() {
   if (!titleSel) titleSel = (bestFor('easy') >= 8 || bestFor('normal') || bestFor('hard')) ? 'normal' : 'easy';
   const dcard = (k) => { const d = DIFFS[k]; const b = bestFor(k); return '<div class="diff ' + (k === titleSel ? 'sel' : '') + '" data-k="' + k + '"><div class="n">' + d.name + '</div><div class="t">' + d.blurb + '</div>' + (b ? '<div class="best">Best: ' + b + (b === 1 ? ' round won' : ' rounds won') + (b >= 8 ? ' ★' : '') + '</div>' : '') + '</div>'; };
   ov.innerHTML = '<div class="card0"><h1>THE DEMON KING<br>HAS BRITTLE BONES</h1>' +
-    '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Keep him in one piece, and never let the hero notice.</p>' +
+    '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Catch his bones, pop them back in, and never let the hero see.</p>' +
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
-    (IS_TOUCH ? '<p class="keys">stick: run · cards: whisper his attack · GLUE/POP button: glue and pop · DASH</p>' : '<p class="keys"><b>WASD</b> run · <b>1 2 3</b> whisper his attack · <b>SPACE</b> glue and pop · <b>SHIFT</b> dash</p>') +
+    (IS_TOUCH ? '<p class="keys">stick: run · <b>POP/THROW</b> button: pop a bone back in, or throw it at the hero</p>' : '<p class="keys"><b>WASD</b> run · <b>SPACE</b> pop a bone back in (or throw it at the hero)</p>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
     (IS_TOUCH ? '<div class="go gobtn">TAP HERE TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
   ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (titleSel === el.dataset.k) { startRun(titleSel, titleRound); return; } titleSel = el.dataset.k; showTitle(); }));
   const go = ov.querySelector('.go'); if (go) go.onclick = (e) => { e.stopPropagation(); audioInit(); startRun(titleSel || 'easy', titleRound); };
-  // a click anywhere on the title that is not a choice starts the run
   ov.onclick = (e) => { if (S.mode !== 'title' || e.target.closest('.diff, .st, .go, button, a, input')) return; audioInit(); startRun(titleSel || 'easy', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
 }
@@ -1047,30 +1099,32 @@ let offered = [];
 function showCards() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   S.mode = 'cards'; musicStop(); ovShownAt = S.rt;
-  const pool = CARDS.filter((c) => !c.max || (S.cardCount[c.id] || 0) < c.max);
+  const avail = CARDS.filter((c) => !c.max || (S.cardCount[c.id] || 0) < c.max);
+  const relics = avail.filter((c) => c.relic), boosts = avail.filter((c) => !c.relic);
   offered = [];
-  while (offered.length < 3 && pool.length) offered.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  // two relics that change how the King fights, and one plain boost
+  while (offered.length < 2 && relics.length) offered.push(relics.splice(Math.floor(rng() * relics.length), 1)[0]);
+  while (offered.length < 3 && boosts.length) offered.push(boosts.splice(Math.floor(rng() * boosts.length), 1)[0]);
+  while (offered.length < 3 && relics.length) offered.push(relics.splice(Math.floor(rng() * relics.length), 1)[0]);
   const next = roundDef(S.round + 1);
-  ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>The Royal Infirmary put him back together and eased every crack.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one gift (<span class="k">1</span><span class="k">2</span><span class="k">3</span>, <span class="k">←</span><span class="k">→</span> + <span class="k">SPACE</span>, or click)</p><div class="cards">' +
-    offered.map((c, i) => '<div class="c" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + (ICON_SVG[c.id] ? '<svg viewBox="0 0 24 24" width="58%" height="58%">' + ICON_SVG[c.id] + '</svg>' : c.icon) + '</div><div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
+  ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one (<span class="k">1</span><span class="k">2</span><span class="k">3</span>, <span class="k">←</span><span class="k">→</span> + <span class="k">SPACE</span>, or click)</p><div class="cards">' +
+    offered.map((c, i) => '<div class="c' + (c.relic ? ' relic' : '') + '" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d|c)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + (ICON_SVG[c.id] ? '<svg viewBox="0 0 24 24" width="58%" height="58%">' + ICON_SVG[c.id] + '</svg>' : '') + '</div>' + (c.relic ? '<div class="rl">RELIC</div>' : '') + '<div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
   S.giftSel = 0; markGift();
   ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => { if (downAt <= ovShownAt) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(+el.dataset.i); else setTimeout(() => { if (S.mode === 'cards') chooseCard(+el.dataset.i); }, w * 1000 + 30); }));
 }
 function applyCard(c) {
   S.cardCount[c.id] = (S.cardCount[c.id] || 0) + 1;
   const m = S.mods;
+  if (c.relic) m.relic[c.id] = true;
   switch (c.id) {
     case 'calcium': m.maxC += 1; break;
-    case 'glue': m.glueFix *= 1.5; S.glueMax *= 1.3; S.glue = S.glueMax; break;
     case 'femur': S.spares += 2; break;
-    case 'cape': m.capeR *= 1.4; break;
-    case 'sneakers': m.speed *= 1.2; m.dashCd *= 0.7; break;
+    case 'sneakers': m.speed *= 1.2; break;
     case 'magnet': m.magnet *= 2; break;
     case 'molasses': m.fall *= 0.8; break;
     case 'pep': m.kingDmg *= 1.35; m.kingCrack *= 1.15; break;
-    case 'ears': m.earT *= 2; break;
-    case 'marrow': for (const p of parts) p.cracks = 0; S.sus = 0; break;
-    case 'nap': m.nap = true; S.glueMax *= 1.2; S.glue = S.glueMax; break;
+    case 'skull': m.throwDmg *= 1; break;
+    case 'golem': GO.on = true; break;
   }
 }
 function markGift() { ov.querySelectorAll('.cards .c').forEach((el, i) => el.classList.toggle('sel', i === S.giftSel)); }
@@ -1081,22 +1135,24 @@ function chooseCard(i) {
 }
 function statsHtml() {
   const st = S.stats; const mins = Math.floor((S.t - st.t0) / 60), secs = Math.floor((S.t - st.t0) % 60);
-  return '<div class="stats"><div>Rounds won</div><div>' + Math.max(0, (S.mode === 'lose' ? S.round - 1 : S.round) - ((S.startAt || 1) - 1)) + '</div><div>Bones caught mid-air</div><div>' + st.catches + '</div><div>Perfect glue dabs</div><div>' + st.perfects + '</div><div>Bones popped back in</div><div>' + st.pops + '</div><div>Hero looks blocked</div><div>' + st.blocks + '</div><div>Sidekicks bonked</div><div>' + st.bonks + '</div><div>Bones shattered</div><div>' + st.shatters + '</div><div>Time</div><div>' + mins + ':' + String(secs).padStart(2, '0') + '</div></div>';
+  const relics = Object.keys(S.mods.relic || {}).map((k) => (CARDS.find((c) => c.id === k) || {}).n).filter(Boolean);
+  return '<div class="stats"><div>Rounds won</div><div>' + Math.max(0, (S.mode === 'lose' ? S.round - 1 : S.round) - ((S.startAt || 1) - 1)) + '</div><div>Bones caught mid-air</div><div>' + st.catches + '</div><div>Bones popped back in</div><div>' + st.pops + '</div><div>Bones thrown at heroes</div><div>' + st.hits + '</div><div>Sidekicks bonked</div><div>' + st.bonks + '</div><div>Bones shattered</div><div>' + st.shatters + '</div>' + (relics.length ? '<div>Relics</div><div>' + relics.join(', ') + '</div>' : '') + '<div>Time</div><div>' + mins + ':' + String(secs).padStart(2, '0') + '</div></div>';
 }
+
 let ovShownAt = 0;
 let downAt = -99; addEventListener('pointerdown', () => { downAt = S.rt; }, true);
 const ovReady = () => S.rt - ovShownAt > 1.2;
 const ovClick = () => ovReady() && downAt > ovShownAt;
 function loseTip() {
-  const t = S.loseReason === 'sus' && S.round <= 1 && !S.endless ? 'catch every falling bone at the <b>red X</b> and pop it straight back in: a missing bone makes him suspicious, faster the longer it is gone.' : S.loseReason === 'sus' ? (S.stats.blocks < 1 ? 'when a <b>?</b> pops up over the hero he is about to <b>LOOK</b>: run into the <b>gold circle</b> so your cape hides the King.' : 'glue cracks as soon as they show (SPACE as the white ring closes on the green one) and pop missing bones back fast: cracks and gaps make him suspicious.') : 'a falling bone lands on the <b>red X</b>: stand on it to catch it, then press <b>SPACE</b> next to the King to pop it back in.';
-  return IS_TOUCH ? t.replace(/press <b>SPACE<\/b>/g, 'tap <b>GLUE/POP</b>').replace('(SPACE as', '(GLUE/POP as') : t;
+  const t = S.loseReason === 'sus' ? 'pop a bone back in while his <b>yellow gaze</b> is away from the King, and never carry a bone through it.' : 'a falling bone lands on the <b>red X</b>: stand on it to catch it, then press <b>SPACE</b> next to the King.';
+  return IS_TOUCH ? t.replace(/press <b>SPACE<\/b>/g, 'tap <b>POP/THROW</b>') : t;
 }
 function showLose() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   musicStop(); ovShownAt = S.rt;
-  const why = S.loseReason === 'sus' ? (S.round === 1 && !S.endless ? 'Sir Brannoc noticed the King has bones missing.' : 'Sir Brannoc noticed the King is held together with glue.') : 'A bone shattered and the chest had no spare left to replace it.';
+  const why = S.loseReason === 'sus' ? 'Sir Brannoc saw one bone too many.' : 'A bone shattered and there was no spare left.';
   ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p><p class="tip"><b>Next time:</b> ' + loseTip() + '</p>' + statsHtml() +
-    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your gifts, adds spare bones and sends a weaker, less watchful hero (more each time you lose in a row).</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
+    '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your relics, adds spare bones and sends a weaker hero (more each time you lose in a row).</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
   $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
 function showVictory() {
@@ -1108,6 +1164,7 @@ function showVictory() {
   $('bEndless').onclick = () => { if (ovClick()) goEndless(); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
 function goEndless() { S.endless = true; showCards(); }
+
 let paused = false;
 function togglePause() {
   if (S.mode !== 'fight') return;
@@ -1116,78 +1173,28 @@ function togglePause() {
   else closeOverlay();
 }
 
-// ---------- whisper tray ----------
-let trayKey = '';
-function kingPatience() { return S.round === 1 && !S.tut.whispered ? 10 : (S.round === 1 ? 6 : 4.5); }
-function selfIn() { const p = kingPatience(); return p > 1e8 ? 0 : Math.max(0, Math.ceil(p - KS.chooseT)); }
-function updateTray(force) {
-  const tray = $('tray');
-  const show = S.mode === 'fight' && H.ai !== 'enter' && KS.ai !== 'wait';
-  const state = show ? ATTACKS.map((a) => {
-    const av = attackAvailable(a);
-    const bones = a.key === 'roar' ? [PART.head] : a.key === 'swing' ? [PART.armR.state === 'on' ? PART.armR : PART.armL] : [PART.legR, PART.legL];
-    const c = Math.max(...bones.map((p) => (p.state === 'on' ? p.cracks : 99)));
-    return (av ? 1 : 0) + ':' + Math.floor(Math.min(c, 9)) + ':' + (KS.attack === a ? 1 : 0) + (KS.queued != null && ATTACKS[KS.queued] === a ? 'q' : '') + (S.learn.guard === a.key ? 'g' : '');
-  }).join('|') + '|' + parts.map((p) => (p.spare ? 1 : 0)).join('') + KS.ai + (KS.ai === 'choose' && KS.chooseT > 1.2 ? 'w' : '') + S.mods.maxC : 'hide';
-  // the countdown line changes every second without rebuilding the cards under your thumb
-  const si0 = show && KS.ai === 'choose' && KS.chooseT > 1.2 ? selfIn() : 0;
-  let sc = tray.querySelector('.selfc');
-  const scOn = si0 > 0 && si0 <= 3;
-  if (sc) { sc.style.display = scOn ? '' : 'none'; if (scOn) sc.textContent = 'Whisper, or he picks himself in ' + si0 + '...'; }
-  document.body.classList.toggle('selfc', !!(sc && scOn));
-  if (state === trayKey && !force) return;
-  trayKey = state;
-  if (!show) { tray.innerHTML = ''; document.body.classList.remove('selfc'); return; }
-  tray.className = KS.ai === 'choose' ? (KS.chooseT > 1.2 ? 'waiting' : '') : 'dim';
-  const si = KS.ai === 'choose' && KS.chooseT > 1.2 ? selfIn() : 0;
-  tray.innerHTML = '<div class="selfc"' + (si > 0 && si <= 3 ? '' : ' style="display:none"') + '>Whisper, or he picks himself in ' + si + '...</div><div class="tl">WHISPER</div>' + ATTACKS.map((a, i) => {
-    const av = attackAvailable(a);
-    const bones = a.key === 'roar' ? [PART.head] : a.key === 'swing' ? [PART.armR.state === 'on' ? PART.armR : PART.armL] : [PART.legR, PART.legL];
-    const c = Math.max(...bones.map((p) => (p.state === 'on' ? p.cracks : 0)));
-    const maxC = S.mods.maxC; const fill = Math.floor(c + 0.0001);
-    let pips = ''; for (let j = 0; j < maxC; j++) pips += '<i class="' + (j < fill ? (fill >= maxC - 1 ? 'red' : 'on') : '') + '"></i>';
-    const risky = av && fill >= maxC - 1;
-    const sx = av ? spareOf(a) : null;
-    return '<div class="wcard ' + (av ? '' : 'off ') + (risky ? 'risky ' : '') + (sx ? 'spare ' : '') + (KS.attack === a || (KS.queued != null && ATTACKS[KS.queued] === a) ? 'chosen' : '') + '" data-i="' + i + '"><div class="k">' + a.label + '</div><div class="n">' + (sx ? SPARE_FX[sx].name : a.name) + '</div><div class="d">' + (av ? (S.learn.guard === a.key ? Math.round(a.dmg * (sx ? SPARE_FX[sx].dmg : 1) * 0.5) + ' dmg · he shields it!' : sx ? Math.round(a.dmg * SPARE_FX[sx].dmg) + ' dmg · ' + SPARE_FX[sx].desc : a.dmg + ' dmg · ' + a.desc) : 'NO ' + a.bone + '!') + '</div><div class="pips">' + a.bone + ' ' + pips + '</div></div>';
-  }).join('');
-  document.body.classList.toggle('selfc', si > 0 && si <= 3);
-  tray.querySelectorAll('.wcard').forEach((el) => (el.onpointerdown = (e) => { e.preventDefault(); audioInit(); whisper(+el.dataset.i); }));
-}
-
 // ---------- HUD ----------
 let hintRect = null;
 function updateHud() {
-  if (S.mode === 'fight') { const early = S.round === 1 && S.rt - (S.roundAt || 0) < 10; chest.sign.visible = early || parts.some((p) => p.state === 'shattered'); cauldron.sign.visible = (S.round >= 2 || S.endless) && ((S.round === 2 && S.rt - (S.roundAt || 0) < 10) || S.glue < 40); } else { chest.sign.visible = cauldron.sign.visible = S.mode === 'title'; }
-  // the hint never hides what you need to see: it fades when the gold circle, a landing X or the imp is under it
+  chest.sign.visible = S.mode === 'title' || (S.mode === 'fight' && (parts.some((p) => p.state === 'shattered') || flyers.some((f) => f.p.spare && f.t < 0.6)));
   const hEl = $('hint');
-  // a hint that is no longer true goes away
-  if (hEl.style.display === 'block' && S.mode === 'fight' && ((hintKey === 'glue' && S.glue >= 40) || (hintKey === 'chest' && (flyers.length || !parts.some((p) => p.state === 'shattered'))) || (hintKey === 'pop' && !S.carry.length && !parts.some((p) => p.state !== 'on')))) clearHint();
+  if (hEl.style.display === 'block' && S.mode === 'fight' && ((hintKey === 'pop' && !S.carry.length) || (hintKey === 'catch' && !flyers.length) || (hintKey === 'throw' && !S.carry.length))) clearHint();
   if (hEl.style.display === 'block') {
     if (!hEl.classList.contains('top')) hintRect = hEl.getBoundingClientRect();
     const r = hintRect || hEl.getBoundingClientRect(); const pts = [];
-    if (H.ai === 'look-tell' || H.ai === 'look') pts.push(H.cover);
     for (const f of flyers) pts.push(f.land);
     pts.push(new THREE.Vector3(IS.x, 0.4, IS.z));
-    if (S.glue < 40) pts.push(new THREE.Vector3(CAUL.x, 0.8, CAUL.z));
     hEl.classList.toggle('top', pts.some((v) => { const [x, y] = scr(v); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 20; }));
-    // a bottom hint sits above the whisper cards, never on them
-    if (!hEl.classList.contains('top')) { const tr = $('tray').getBoundingClientRect(); hEl.style.bottom = ''; const hr = hEl.getBoundingClientRect(); if (tr.height && hr.bottom > tr.top - 6) hEl.style.bottom = (WH() - tr.top + 10) + 'px'; } else hEl.style.bottom = '';
-    // and it fades while the glue ring is under it
-    { const rg = $('ring'); let g = false; if (rg.style.display === 'block') { const a = hEl.getBoundingClientRect(), b = rg.getBoundingClientRect(); g = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; } hEl.classList.toggle('ghost', g); }
+    hEl.style.bottom = '';
   }
   $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
   $('sus').style.width = S.sus + '%';
-  $('susPanel').classList.toggle('hot', S.sus > 70);
+  $('susPanel').classList.toggle('hot', S.sus > 66);
   { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
-  $('glue').style.width = clamp(S.glue / S.glueMax, 0, 1) * 100 + '%';
-  $('gluePanel').classList.toggle('empty', S.glue < 10);
-  $('gluePanel').classList.toggle('r1', S.round === 1 && !S.endless);
-  if (S.mode === 'fight' && S.glue < 9 && S.ringTarget && S.rt - (S.glueHintAt || -99) > 20) { S.glueHintAt = S.rt; hint('Out of glue! Refill at the <b>green cauldron</b>', 3, 'glue', true); }
-  let sp = ''; for (let i = 0; i < Math.min(S.spares, 4); i++) sp += '<i class="bn"></i>'; if (S.spares > 4) sp += ' +' + (S.spares - 4);
+  let sp = ''; for (let i = 0; i < Math.min(S.spares, 5); i++) sp += '<i class="bn"></i>'; if (S.spares > 5) sp += ' +' + (S.spares - 5);
   if (!S.spares) sp = '<b>NONE LEFT</b>';
-  { const ch = parts.filter((p) => p.state === 'shattered').length; if (ch) sp += ' <b class="inchest">· ' + ch + ' TO FETCH</b>'; }
-  $('spares').innerHTML = sp;
-  updateTray();
+  if ($('spares').innerHTML !== sp) $('spares').innerHTML = sp;
+
   // speech bubbles: at most 2 at once; the King and the hero come first, then the newest line
   const live = Object.keys(bubbles).filter((w) => S.rt <= bubbles[w].until).sort((a, b) => ((b === 'king' || b === 'hero') - (a === 'king' || a === 'hero')) || bubbles[b].shown - bubbles[a].shown);
   const muted = new Set(live.slice($('hint').style.display === 'block' ? 1 : 2));
@@ -1213,11 +1220,13 @@ function updateHud() {
   // bubbles never sit under the hint bar or a CATCH marker: move them off it
   { const obs = []; const hE = $('hint'); if (hE.style.display === 'block') obs.push([hE.getBoundingClientRect(), hE.classList.contains('top')]); { const rg = $('ring'); if (rg && rg.style.display !== 'none' && rg.offsetParent !== null) obs.push([rg.getBoundingClientRect(), false]); } for (const t of worldEl.querySelectorAll('.tag')) obs.push([t.getBoundingClientRect(), false]);
     for (const v of vis) { const r = v.el.getBoundingClientRect(); for (const [o, below] of obs) { if (!o.width || !(r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)) continue; if (WH() < 500 && o === obs[0][0] && obs[0][1]) { const lx = o.left - v.w / 2 - 6, rx = o.right + v.w / 2 + 6; const nx = lx - v.w / 2 >= 4 ? lx : rx + v.w / 2 <= W() - 4 ? rx : null; if (nx !== null) { v.x = nx; v.el.style.left = nx + 'px'; break; } } const ny = below || v.y - (r.bottom - o.top + 6) - v.h < 4 ? v.y + (o.bottom - r.top + 6) : v.y - (r.bottom - o.top + 6); v.y = ny; v.el.style.top = ny + 'px'; break; } } }
-  // hero marks
+  // the hero's ? marks: one, two, three and he knows
   const hm = markEl('hero');
-  if (S.mode === 'fight' && (H.ai === 'look-tell' || H.ai === 'look')) { hm.className = 'mark look'; hm.textContent = H.ai === 'look' ? '!' : '?'; hm.style.fontSize = '58px'; placeEl(hm, new THREE.Vector3(H.x + 0.9, 2.9 * heroScale(), H.z)); }
-  else if (S.mode === 'fight' && H.ai === 'stun') { hm.className = 'mark'; hm.style.fontSize = '30px'; hm.textContent = '✦ ✧ ✦'; placeEl(hm, new THREE.Vector3(H.x, 3.0 * heroScale(), H.z)); }
-  else hm.style.display = 'none';
+  if (S.mode === 'fight' && H.ai !== 'enter' && (S.sus > 3 || H.ai === 'stun' || H.ai === 'trapped')) {
+    if (H.ai === 'stun' || H.ai === 'trapped') { hm.className = 'mark'; hm.style.fontSize = '30px'; hm.textContent = '✦ ✧ ✦'; hm.style.color = ''; }
+    else { const n = Math.min(3, Math.floor(S.sus / 33.4) + 1); hm.className = 'mark look'; hm.style.fontSize = (40 + n * 8) + 'px'; hm.textContent = '?'.repeat(n); hm.style.color = n >= 3 ? '#ff4a3a' : n === 2 ? '#ffb03a' : '#ffe14a'; }
+    placeEl(hm, new THREE.Vector3(H.x + 1.4, 2.9 * heroScale(), H.z));
+  } else hm.style.display = 'none';
   // power-strike tag
   const pt = markEl('power', 'tag');
   if (S.mode === 'fight' && H.power && H.ai === 'windup' && H.power.state === 'on') { pt.className = 'tag'; pt.style.color = '#ff5a5a'; pt.style.fontSize = '18px'; pt.textContent = 'POWER STRIKE!'; placeEl(pt, partMid(H.power).add(new THREE.Vector3(0, 0.6, 0))); }
@@ -1225,31 +1234,21 @@ function updateHud() {
   // catch tags over landing markers
   for (let i = 0; i < 3; i++) {
     const t = markEl('catch' + i, 'tag'); const f = flyers[i];
-    if (f && S.mode === 'fight') { t.className = 'tag'; t.style.fontSize = '18px'; t.textContent = 'CATCH ' + kind(f.p).toUpperCase() + '!'; const nearProp = Math.hypot(f.land.x - CAUL.x, f.land.z - CAUL.z) < 2.2 || Math.hypot(f.land.x - CHEST.x, f.land.z - CHEST.z) < 2.2; const stack = flyers.slice(0, i).filter((o) => Math.hypot(o.land.x - f.land.x, o.land.z - f.land.z) < 1.6).length; placeEl(t, f.land.clone().add(new THREE.Vector3(0, (nearProp ? 2.6 : 0.5) + stack * 0.9, 0))); }
+    if (f && S.mode === 'fight') { t.className = 'tag'; t.style.fontSize = '18px'; t.textContent = 'CATCH!'; const stack = flyers.slice(0, i).filter((o) => Math.hypot(o.land.x - f.land.x, o.land.z - f.land.z) < 1.6).length; placeEl(t, f.land.clone().add(new THREE.Vector3(0, 0.5 + stack * 0.9, 0))); }
     else t.style.display = 'none';
   }
-  // carry tag
+  // carry tag: what SPACE does right now
   const ct = markEl('carry', 'tag');
-  if (S.mode === 'fight' && S.carry.length && !nearKing() && !(hintKey === 'pop' && $('hint').style.display === 'block')) { ct.className = 'tag'; ct.style.color = '#ffd23a'; ct.style.fontSize = '15px'; ct.textContent = 'bring it to the King'; placeEl(ct, new THREE.Vector3(IS.x, 2.4 + S.carry.length * 0.6, IS.z)); }
-  else if (S.mode === 'fight' && S.carry.length && nearKing()) { ct.className = 'tag'; ct.style.color = '#7dff6a'; ct.style.fontSize = '18px'; ct.textContent = 'SPACE: POP IT IN!'; placeEl(ct, new THREE.Vector3(IS.x, 2.4 + S.carry.length * 0.6, IS.z)); }
+  const teachThrow = S.round >= 2 && (S.stats.throws || 0) < 3;
+  if (S.mode === 'fight' && S.carry.length && nearKing()) { ct.className = 'tag'; ct.style.color = coneSeesKing() ? '#ff8a5a' : '#7dff6a'; ct.style.fontSize = '18px'; ct.textContent = coneSeesKing() ? 'WAIT... HE IS LOOKING' : 'SPACE: POP IT IN!'; placeEl(ct, new THREE.Vector3(IS.x, 2.6, IS.z)); }
+  else if (S.mode === 'fight' && S.carry.length && (S.round === 1 && !S.endless || teachThrow)) { ct.className = 'tag'; ct.style.color = '#ffd23a'; ct.style.fontSize = '15px'; ct.textContent = S.round === 1 && !S.endless ? 'take it to the King' : 'SPACE: THROW AT HERO'; placeEl(ct, new THREE.Vector3(IS.x, 2.6, IS.z)); }
   else ct.style.display = 'none';
-  // glue ring
-  const ring = $('ring');
-  if (S.mode === 'fight' && S.ringTarget && S.glue >= 8) {
-    ring.style.display = 'block'; placeEl(ring, partMid(S.ringTarget));
-    // beside the cracked bone, not on top of it, so you can see what you are gluing
-    { const rw = ring.offsetWidth || 120; ring.style.left = Math.min(W() - rw / 2 - 8, parseFloat(ring.style.left) + rw * 0.75) + 'px'; }
-    const s = 1.25 - S.ringPhase * (0.85 / 0.82);
-    const c = ring.querySelector('.closing'); c.style.transform = 'scale(' + Math.max(0.15, s) + ')';
-    const near = Math.abs(S.ringPhase - 0.82) < 0.07; c.style.borderColor = near ? '#7dff6a' : '#fff';
-  } else ring.style.display = 'none';
-  // world labels never pile up: a lower-priority label that would overlap a catch marker, the ring, the hero's ? or a floating word is left out
   {
     const rr = (el) => (el && el.style.display !== 'none' && el.offsetParent !== null ? el.getBoundingClientRect() : null);
     const keep = [];
-    for (const el of [marks.catch0, marks.catch1, marks.catch2, marks.hero, ring]) { const r = rr(el); if (r && r.width) keep.push(r); }
+    for (const el of [marks.catch0, marks.catch1, marks.catch2, marks.hero]) { const r = rr(el); if (r && r.width) keep.push(r); }
     for (const f of floatsLive) { const r = f.el.getBoundingClientRect(); if (r.width) keep.push(r); }
-    for (const id of ['power', 'hide', 'carry']) { const el = marks[id]; const r = rr(el); if (!r || !r.width) continue; if (keep.some((k) => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 2 && r.bottom > k.top - 2)) el.style.display = 'none'; else keep.push(r); }
+    for (const id of ['power', 'carry']) { const el = marks[id]; const r = rr(el); if (!r || !r.width) continue; if (keep.some((k) => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 2 && r.bottom > k.top - 2)) el.style.display = 'none'; else keep.push(r); }
   }
   if (hintPending && S.rt - hintShownAt >= 1.8) { const hp = hintPending; hintPending = null; hintKey = ''; hint(hp[0], hp[1], hp[2], hp[3]); }
   if (hintKey && S.rt > hintUntil) clearHint();
@@ -1257,34 +1256,8 @@ function updateHud() {
 
 // ---------- world visuals ----------
 function animateWorld(dt) {
-  for (const t of arena.torches) { const f = 0.8 + 0.2 * Math.sin(S.rt * 13 + t.ph) + 0.1 * Math.sin(S.rt * 31 + t.ph); t.pl.intensity = 7 * f; t.f.scale.set(1, f, 1); }
-  for (const b of cauldron.bub) { b.userData.ph += dt * 0.8; const p = b.userData.ph % 1; b.position.set(b.userData.x, 1.03 + p * 0.25, b.userData.z); b.scale.setScalar(1 - p); }
-  cauldron.fire.scale.y = 0.8 + 0.3 * Math.sin(S.rt * 17);
-  const gl = clamp(S.glue / S.glueMax, 0, 1);
-  // cover circle and gaze
-  const fighting = S.mode === 'fight' && H.ai !== 'enter';
-  const looking = fighting && (H.ai === 'look' || H.ai === 'look-tell');
-  coverRing.visible = coverFill.visible = fighting && (S.round >= 2 || S.endless);
-  { const ht = markEl('hide', 'tag'); if (looking && !S.covering) { ht.className = 'tag'; ht.style.color = '#ffd23a'; ht.style.fontSize = '18px'; ht.textContent = 'HIDE HERE'; placeEl(ht, new THREE.Vector3(H.cover.x, 0.5, H.cover.z)); } else ht.style.display = 'none'; }
-  coverRing.position.set(H.cover.x, 0.04, H.cover.z); coverFill.position.set(H.cover.x, 0.035, H.cover.z);
-  const cr = S.mods.capeR || 1; coverRing.scale.setScalar(cr * (looking ? 1.05 + 0.12 * Math.sin(S.rt * 14) : 1)); coverFill.scale.setScalar(cr);
-  coverRing.material.opacity = looking ? 0.95 : 0.28; coverFill.material.opacity = looking ? (S.covering ? 0.45 : 0.25) : 0.08;
-  if (looking) {
-    const eye = new THREE.Vector3(H.x - 0.3, 2.35 * heroScale(), H.z);
-    const end = S.covering ? new THREE.Vector3(IS.x, 1.2, IS.z) : new THREE.Vector3(KX, 2.6, KZ);
-    const dir = new THREE.Vector3().subVectors(eye, end); const len = dir.length(); dir.normalize();
-    gaze.position.copy(end).addScaledVector(dir, len / 2); gaze.scale.set(S.covering ? 0.8 : 1.2, len, S.covering ? 0.8 : 1.2);
-    gaze.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-    gazeMat.opacity = H.ai === 'look' ? 0.22 + 0.06 * Math.sin(S.rt * 20) : 0.07 + 0.05 * Math.sin(S.rt * 30);
-    gazeMat.color.setHex(S.covering ? 0xaaaaaa : 0xfff36a);
-  } else gazeMat.opacity = 0;
-  gaze.visible = gazeMat.opacity > 0.01;
-  // glue beam from the brush to the bone
-  S.beamT = Math.max(0, (S.beamT || 0) - dt);
-  if (S.beamT > 0 && S.ringTarget) {
-    const a = new THREE.Vector3(IS.x, 1.0, IS.z), b2 = partMid(S.ringTarget); const d = new THREE.Vector3().subVectors(b2, a); const l = d.length();
-    beam.visible = true; beam.position.copy(a).addScaledVector(d, 0.5); beam.scale.set(1, l, 1); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-  } else beam.visible = false;
+  for (const t of arena.torches) { const f = 0.8 + 0.2 * Math.sin(S.rt * 13 + t.ph) + 0.1 * Math.sin(S.rt * 31 + t.ph); t.pl.intensity = 7 * f * (S.mods.relic && S.mods.relic.night ? 0.6 : 1); t.f.scale.set(1, f, 1); }
+  drawCones(dt); animateGolem();
 }
 
 // ---------- camera ----------
@@ -1328,18 +1301,17 @@ addEventListener('keydown', (e) => {
     const order = ['easy', 'normal', 'hard'];
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') { titleSel = order[Math.max(0, order.indexOf(titleSel) - 1)]; showTitle(); }
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') { titleSel = order[Math.min(2, order.indexOf(titleSel) + 1)]; showTitle(); }
-        else if (e.code === 'Space' || e.code === 'Enter') startRun(titleSel, titleRound);
+    else if (e.code === 'Space' || e.code === 'Enter') startRun(titleSel, titleRound);
     else if (e.code === 'KeyR') { const rs = [1, 3, 5, 7]; titleRound = rs[(rs.indexOf(titleRound) + 1) % rs.length]; showTitle(); }
     return;
   }
   if (m === 'fight') {
     if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
     if (paused) return;
-    if (e.code === 'Space' || e.code === 'KeyE') actionPress();
-    else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dash();
-    else ATTACKS.forEach((a, i) => { if (a.keys.includes(e.code)) whisper(i); });
+    if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter') actionPress();
     return;
   }
+
   if (m === 'cards') { if (['ArrowLeft', 'KeyA', 'ArrowUp', 'KeyW'].includes(e.code)) { S.giftSel = Math.max(0, (S.giftSel || 0) - 1); markGift(); return; } if (['ArrowRight', 'KeyD', 'ArrowDown', 'KeyS'].includes(e.code)) { S.giftSel = Math.min(offered.length - 1, (S.giftSel || 0) + 1); markGift(); return; } let i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') i = S.giftSel || 0; if (i < 0) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(i % 3); else setTimeout(() => { if (S.mode === 'cards') chooseCard(i % 3); }, w * 1000 + 30); return; }
   if (m === 'lose' && ov.innerHTML) { if (!ovReady()) return; if (e.code === 'KeyR' || e.code === 'Enter' || e.code === 'Space') retryRound(); else if (e.code === 'KeyN') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
   if (m === 'victory') { if (!ovReady()) return; if (e.code === 'Enter' || e.code === 'Space') goEndless(); else if (e.code === 'Escape') showTitle(); }
@@ -1365,66 +1337,48 @@ renderer.domElement.addEventListener('pointercancel', mouseUp);
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('blur', () => { mouse.held = false; });
 
-// touch: a stick, an action button and a dash button
+// touch: a stick and one button
 const touch = { x: 0, y: 0 };
 if (IS_TOUCH) {
   const t = $('touch');
-  t.innerHTML = '<div class="tbtn" id="stick"><i></i></div><div class="tbtn" id="tAct">GLUE<br>POP</div><div class="tbtn" id="tDash">DASH</div>';
-  { const lb = document.querySelector('#ring .lab'); if (lb) lb.textContent = 'TAP'; }
+  t.innerHTML = '<div class="tbtn" id="stick"><i></i></div><div class="tbtn" id="tAct">POP<br>THROW</div>';
   const st = $('stick'), knob = st.querySelector('i'); let sid = null, cx = 0, cy = 0;
   st.addEventListener('pointerdown', (e) => { sid = e.pointerId; const r = st.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; try { st.setPointerCapture(sid); } catch (e) {} });
   st.addEventListener('pointermove', (e) => { if (e.pointerId !== sid) return; let dx = (e.clientX - cx) / 55, dy = (e.clientY - cy) / 55; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } touch.x = dx; touch.y = dy; knob.style.transform = 'translate(' + dx * 40 + 'px,' + dy * 40 + 'px)'; });
   const end = () => { sid = null; touch.x = touch.y = 0; knob.style.transform = ''; };
   st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
   $('tAct').addEventListener('pointerdown', (e) => { e.preventDefault(); audioInit(); if (S.mode === 'title') startRun(titleSel || 'easy', titleRound); else actionPress(); });
-  $('tDash').addEventListener('pointerdown', (e) => { e.preventDefault(); dash(); });
 }
 
 // ---------- autoplay bot (balance tests and films, ?debug only) ----------
-const bot = { on: false, skill: 1, pressCd: 0, plan: '' };
+// skill 1: plays well; 0.5: sloppy; 0: stands still; -1 (masher): runs at random and presses SPACE all the time
+const bot = { on: false, skill: 1, pressCd: 0, plan: '', throwP: 0 };
 function botMove() {
   bot.react = (bot.react || 0) - STEP;
   if (bot.react > 0 && bot.last) return bot.last;
-  bot.react = 0.12 + 0.35 * (1 - bot.skill) + rng() * 0.15;
+  bot.react = 0.12 + 0.35 * (1 - Math.max(0, bot.skill)) + rng() * 0.15;
   return (bot.last = botMove2());
 }
 function botMove2() {
   const go = (x, z, slack = 0.25) => { const dx = x - IS.x, dz = z - IS.z, d = Math.hypot(dx, dz); return d < slack ? [0, 0] : [dx / d, dz / d]; };
   if (S.mode !== 'fight') return [0, 0];
+  if (bot.skill < 0) { bot.wander = bot.wander && rng() > 0.03 ? bot.wander : [rand(-1, 1), rand(-1, 1)]; const f = flyers[0]; if (f && rng() < 0.5) return go(f.land.x, f.land.z, 0.2); return bot.wander; }
   const f = flyers.slice().sort((a, b) => (a.T - a.t) - (b.T - b.t))[0];
-  if (f && S.carry.length < 2) { bot.plan = 'catch'; return go(f.land.x, f.land.z, 0.2); }
-  if ((H.ai === 'look-tell' || H.ai === 'look') && exposure().v > 0) { bot.plan = 'cover'; return go(H.cover.x, H.cover.z, 0.3); }
-  if (S.carry.length) { bot.plan = 'pop'; return go(KX + 1.5, 1.2, 0.4); }
-  const sh = parts.some((p) => p.state === 'shattered');
-  if (sh) { bot.plan = 'chest'; return go(CHEST.x + 1.2, CHEST.z + 0.6, 0.3); }
-  if (S.glue < 22) { bot.plan = 'glue'; return go(CAUL.x + 1.1, CAUL.z, 0.3); }
-  if (bot.skill > 0.7 && SQS.on && SQS.stunT <= 0 && SQS.ai === 'point' && IS.dashCd <= 0) { bot.plan = 'bonk'; const m = go(SQS.x, SQS.z, 0.1); if (Math.hypot(SQS.x - IS.x, SQS.z - IS.z) < 3) dash(); return m; }
-  if (bot.skill > 0.7 && BDS.on && BDS.stunT <= 0 && BDS.verseT > 0 && IS.dashCd <= 0) { bot.plan = 'bonk'; const m = go(BDS.x, BDS.z, 0.1); if (Math.hypot(BDS.x - IS.x, BDS.z - IS.z) < 3) dash(); return m; }
-  bot.plan = 'tend'; return go(H.cover.x - 0.2, H.cover.z + 0.4, 0.4);
+  if (f && !S.carry.length) { bot.plan = 'catch'; return go(f.land.x, f.land.z, 0.2); }
+  if (S.carry.length) {
+    // keep the bone out of the gaze; go to the King's side and wait for the gaze to pass
+    if (bot.skill > 0.7 && anyConeSees(IS.x, IS.z)) { bot.plan = 'dodge'; return go(IS.x - 1.5, IS.z + 1.2, 0.2); }
+    bot.plan = 'pop'; return go(KX + 1.4, 1.5, 0.4);
+  }
+  bot.plan = 'tend'; return go(KX + 1.2, 2.6, 0.4);
 }
 function botAct(dt) {
-  if (!bot.on || S.mode !== 'fight' || bot.skill < 0) return; // skill < 0: a player who does nothing at all
+  if (!bot.on || S.mode !== 'fight' || bot.skill === 0) return;
   bot.pressCd -= dt;
-  if (KS.ai === 'choose' && KS.chooseT > 0.5 / Math.max(0.6, bot.skill)) {
-    const av = ATTACKS.map((a, i) => [a, i]).filter(([a]) => attackAvailable(a));
-    if (av.length) {
-      let best = null, bs = -1e9;
-      for (const [a, i] of av) {
-        const bones = a.key === 'roar' ? [PART.head] : a.key === 'swing' ? [PART.armR.state === 'on' ? PART.armR : PART.armL] : [PART.legR, PART.legL];
-        const c = Math.max(...bones.map((p) => p.cracks));
-        let s = a.dmg - (c + (a.key === 'roar' ? 0.85 : a.key === 'swing' ? 1 : 0.6) >= S.mods.maxC ? 100 : c * 4);
-        if (a.key === 'roar' && (H.ai === 'look-tell' || (H.ai === 'windup' && H.power))) s += 30;
-        if (s > bs) { bs = s; best = i; }
-      }
-      if (bs > -50) whisper(best);
-    }
-  }
-  if (bot.skill <= 0) return; // neglect bot: whispers only
-  if (S.carry.length && nearKing() && bot.pressCd <= 0) { actionPress(); bot.pressCd = 0.25; return; }
-  if (S.ringTarget && S.ringTarget.cracks >= 0.6 && S.glue >= 10 && bot.pressCd <= 0) {
-    if (bot.want == null) bot.want = clamp(0.82 + (rng() - 0.5) * 0.5 * (1.15 - bot.skill), 0.3, 0.94);
-    if (S.ringPhase >= bot.want && S.ringPhase < bot.want + 0.05) { actionPress(); bot.pressCd = 0.2; bot.want = null; }
-  }
+  if (bot.skill < 0) { if (bot.pressCd <= 0) { actionPress(); bot.pressCd = rand(0.15, 0.5); } return; }
+  if (!S.carry.length || bot.pressCd > 0) return;
+  if (nearKing() && (!coneSeesKing() || bot.skill < 0.7 || S.sus < 20)) { actionPress(); bot.pressCd = 0.25; return; }
+  if (!nearKing() && bot.throwP > 0 && rng() < bot.throwP * dt) { actionPress(); bot.pressCd = 0.4; }
 }
 
 // ---------- main loop ----------
@@ -1434,8 +1388,8 @@ function simStep(dt) {
   S.t += dt; S.modeT += dt;
   runTimers();
   if (S.mode === 'fight' || S.mode === 'won' || S.mode === 'lose') {
-    if (S.mode === 'fight') { botAct(dt); updateKing(dt); updateSidekicks(dt); }
-    updateHero(dt); updateImp(dt); updateFlyers(dt);
+    if (S.mode === 'fight') { botAct(dt); updateKing(dt); updateSidekicks(dt); updateGolem(dt); }
+    updateHero(dt); updateImp(dt); updateCones(dt); updateThrown(dt); updateFlyers(dt);
   }
   updateShards(dt); updateWaves(dt);
 }
@@ -1484,25 +1438,28 @@ requestAnimationFrame(loop);
 
 if (DEBUG || FILM) {
   window.__dk = {
-  quality: () => ({ low: AQ.low, fps: AQ.fps || null, pixelRatio: renderer.getPixelRatio(), shadows: renderer.shadowMap.enabled }),
-  vo: voMeter, voRecord, audio: () => { audioInit(); voiceInit(); return 'ok'; },
+    quality: () => ({ low: AQ.low, fps: AQ.fps || null, pixelRatio: renderer.getPixelRatio(), shadows: renderer.shadowMap.enabled }),
+    vo: voMeter, voRecord, audio: () => { audioInit(); voiceInit(); return 'ok'; },
     lose: (r) => lose(r || 'sus'),
     say: (w, t, d) => say(w, t, d, true),
     quiet: (on = true) => { sayQuiet = on; },
-    V3: THREE.Vector3, SQS, BDS, setSpare: (n) => { const p = PART[n]; setSpare(p, true); attachPart(p); },
+    V3: THREE.Vector3, SQS, BDS, GO, CONE, CONES, setSpare: (n) => { const p = PART[n]; setSpare(p, true); attachPart(p); },
     goto: (x, z) => { dirMove = x == null ? null : { x, z }; },
     later: (s, f) => later(s, f),
-    S, H, KS, IS, PART, parts, bot, flyers,
-    start: (d = 'normal') => startRun(d),
-    round: (n) => { S.round = n; setupRound(); },
-    autoplay: (skill = 1) => { bot.on = true; bot.skill = skill; bot.want = null; bot.react = 0; },
+    S, H, KS, IS, PART, parts, bot, flyers, thrown,
+    start: (d = 'normal', at = 1) => startRun(d, at),
+    round: (n) => { closeOverlay(); S.round = n; setupRound(); },
+    relic: (id) => { const c = CARDS.find((x) => x.id === id); if (c) applyCard(c); return !!c; },
+    autoplay: (skill = 1, throwP = 0) => { bot.on = true; bot.skill = skill; bot.throwP = throwP; bot.react = 0; },
     manual: (on = true) => { filmManual = on; },
     advance: (sec, fps = 30) => { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) frame(1 / fps); },
-    sim: (sec) => { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) { simStep(STEP); if (S.mode === 'won' && S.modeT > 0.1) { } } },
+    sim: (sec) => { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) simStep(STEP); },
     pickCard: (i = 0) => chooseCard(i),
-    whisper, actionPress, dash, snap: (n) => snapPart(PART[n]), crack: (n, a) => crackPart(PART[n], a),
-    look: () => startLook(false),
-    state: () => ({ mode: S.mode, round: S.round, sus: Math.round(S.sus), glue: Math.round(S.glue), spares: S.spares, heroHp: Math.round(H.hp), heroAi: H.ai, kingAi: KS.ai, carry: S.carry.length, flyers: flyers.length, stats: S.stats, parts: parts.map((p) => p.name + ':' + p.state + ':' + p.cracks.toFixed(1)).join(' '), plan: bot.plan }),
+    retry: () => retryRound(),
+    offered: () => offered.map((c) => c.id),
+    actionPress, throwBone, snap: (n) => snapPart(PART[n]), crack: (n, a) => crackPart(PART[n], a),
+    coneOn: () => { S.coneFrom = S.t; },
+    state: () => ({ mode: S.mode, round: S.round, sus: Math.round(S.sus), spares: S.spares, heroHp: Math.round(H.hp), heroAi: H.ai, kingAi: KS.ai, carry: S.carry.length, flyers: flyers.length, thrown: thrown.length, cone: CONE.on, coneAng: +CONE.ang.toFixed(2), stats: S.stats, relics: Object.keys(S.mods.relic || {}), parts: parts.map((p) => p.name + ':' + p.state + ':' + p.cracks.toFixed(1)).join(' '), plan: bot.plan }),
     seed: (s) => { rng = mulberry32(s); },
     cam: (pos, look, fov, shake) => { if (!pos) { dirCam = null; fitCamera(); return; } dirCam = { pos, look, fov, shake }; },
     glb: async (which = 'dynamic') => (await getFilm()).glb(which),
