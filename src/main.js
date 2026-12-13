@@ -81,6 +81,10 @@ const parts = K.parts;
 const PART = { head: K.head, armR: K.armR, armL: K.armL, legR: K.legR, legL: K.legL };
 const kind = (p) => (p.name === 'head' ? 'head' : p.name.startsWith('arm') ? 'arm' : 'leg');
 const HE = buildHero(); scene.add(HE.hero); HE.hero.rotation.y = Math.PI;
+// each visitor wears his own colours (armour and cape)
+HE.armorMats = []; HE.capeMats = [];
+HE.hero.traverse((o) => { if (!o.isMesh || !o.material || !o.material.color) return; const h = o.material.color.getHex(); if (h === 0x3d7bff && !HE.armorMats.includes(o.material)) HE.armorMats.push(o.material); if (h === 0xe03a5a && !HE.capeMats.includes(o.material)) HE.capeMats.push(o.material); });
+function dressHero(d) { for (const m of HE.armorMats) { m.color.setHex(d.armor || 0x3d7bff); if (m.userData.base) m.userData.base.setHex(d.armor || 0x3d7bff); } for (const m of HE.capeMats) { m.color.setHex(d.cape || 0xe03a5a); if (m.userData.base) m.userData.base.setHex(d.cape || 0xe03a5a); } }
 const IM = buildImp(); scene.add(IM.imp); IM.imp.scale.setScalar(1.2);
 // x-ray: where the King or the throne hides the imp, he shows as a flat green shape
 {
@@ -336,7 +340,7 @@ function catchFlyer(i) {
   const f = flyers[i], p = f.p;
   f.marker.visible = false; flyers.splice(i, 1);
   p.state = 'carried'; S.carry.push(p); S.stats.catches++; if (bubbles.minion) bubbles.minion.until = 0;
-  sfx.catch(); if (S.rt - (S.caughtAt || -9) > 0.9) floatText('CAUGHT!', p.g.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#7dff6a', 54); S.caughtAt = S.rt;
+  sfx.catch(); S.caughtAt = S.rt;
   clearHint('catch');
   if (!S.tut.caught) { S.tut.caught = true; hint('Now take it to the King and press <b>SPACE</b>', 6, 'pop'); }
   else if (kind(p) === 'head') say('king', LINES.kingCatchHead, 2.4);
@@ -464,7 +468,6 @@ function resolveAttack() {
   const whole = kingWhole(); dmg *= S.round === 1 ? 0.6 + 0.4 * whole : 0.35 + 0.65 * whole;
   if (S.round >= 3) dmg *= 0.85;
   if (S.round === 1 && !S.endless) dmg *= 0.8;
-  if (whole < 0.75) floatText('WEAK HIT', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#c8b8ff', 28);
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
     for (let i = 0; i < 3; i++) later(i * 0.08, () => wave(KX + 1.0, KZ, 0xffe14a, 1.6, 0.7, 4.3 + K.body.position.y, true, 1));
@@ -842,6 +845,7 @@ function updateCones(dt) {
   CONE.on = fighting && !busy && S.t >= S.coneFrom;
   // when his gaze catches something odd he stares at it for a moment
   if (CONE.on || fighting) H.ph += dt * sweep * (CONE.alarm > 0.5 ? 0.5 : 1);
+  if (d.jumpy && CONE.on) { H.jumpT = (H.jumpT ?? 2) - dt; if (H.jumpT <= 0) { H.jumpT = rand(1.4, 2.4); H.ph += rand(1.0, 2.2) * (rng() < 0.5 ? -1 : 1); } }
   CONE.x = H.x - 0.2; CONE.z = H.z;
   CONE.ang = Math.PI + 1.1 * Math.sin(H.ph);
   CONE.w = (d.cone || 0.27) * night * bard;
@@ -883,7 +887,7 @@ function drawCones(dt) {
     c.fill.scale.set(c.r, c.r * sy, 1); c.edge.scale.set(c.r, c.r * sy, 1);
     const a = c.alarm;
     c.fill.material.color.setHex(c.col); c.edge.material.color.setHex(a > 0.5 ? 0xff3a2a : c.col);
-    c.fill.material.opacity = c.vis * (0.3 + 0.12 * a + 0.04 * Math.sin(S.rt * 6 + a * S.rt * 10));
+    c.fill.material.opacity = c.vis * (0.42 + 0.12 * a + 0.04 * Math.sin(S.rt * 6 + a * S.rt * 10));
     c.edge.material.opacity = c.vis * (0.8 + 0.2 * a);
     for (const ln of c.g.children) if (ln.userData.side) { const ang = ln.userData.side * c.w; ln.scale.set(c.r, 1, 1); ln.position.set(Math.cos(ang) * c.r / 2, 0.003, -Math.sin(ang) * c.r / 2); ln.rotation.z = ang; ln.material.color.setHex(a > 0.5 ? 0xff3a2a : c.col); ln.material.opacity = c.vis * 0.85; }
   }
@@ -1013,14 +1017,15 @@ function setupRound(retry) {
   // round 1: his gaze joins after your first pop (or after half a minute)
   S.coneFrom = S.t + (S.round === 1 && !S.endless ? 3 : 4);
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
-  $('heroName').innerHTML = S.heroNameHtml = '<span class="rw">ROUND </span><span class="rs">R</span>' + S.round + ' · <span class="hn">SIR </span>BRANNOC ' + d.title.toUpperCase();
+  dressHero(d);
+  $('heroName').innerHTML = S.heroNameHtml = '<span class="rw">ROUND </span><span class="rs">R</span>' + S.round + ' · ' + d.name.toUpperCase();
   later(2.1, () => say('hero', (S.startAt > 1 && /^Five times/.test(d.intro)) ? "I'm BACK. I've been doing push-ups." : d.intro, 3.2));
   later(3.5, () => say('king', d.king, 3));
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
   if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
   if (!retry && S.lastLearn) S.lastLearn = null;
   if (noSpare && !S.tut.spare1) { S.tut.spare1 = true; later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>.', 4, 'spare1')); }
-  { const nw = S.endless ? '' : ({ 1: 'Catch his bones. Pop them back in.', 2: 'NEW: SPACE away from the King THROWS the bone', 3: 'NEW: a squire who watches YOU', 4: 'NEW: power strikes', 5: 'NEW: a bard. His song widens the gaze', 7: 'NEW: the mirror shield sees behind him' })[S.round]; banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title + (nw ? '<br><b>' + nw + '</b>' : '')); }
+  { const nw = S.endless ? '' : ({ 1: 'Never let his gaze see a missing bone', 2: 'Throw bones at him: SPACE away from the King' })[S.round] || d.look || ''; banner('ROUND ' + S.round, d.name + (nw ? '<br><b>' + nw + '</b>' : '')); }
   if (S.round === 2 && !S.endless && !S.tut.throwHint) later(9, () => { if (S.mode === 'fight' && !S.tut.thrown) { S.tut.throwHint = true; hint('Holding a bone? <b>SPACE</b> away from the King throws it at the hero!', 5, 'throw'); } });
 }
 function startRun(diffKey, startAt = 1) {
@@ -1122,7 +1127,7 @@ function showCards() {
   while (offered.length < 3 && boosts.length) offered.push(boosts.splice(Math.floor(rng() * boosts.length), 1)[0]);
   while (offered.length < 3 && relics.length) offered.push(relics.splice(Math.floor(rng() * relics.length), 1)[0]);
   const next = roundDef(S.round + 1);
-  ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>He will be back: <b>Sir Brannoc ' + next.title + '</b>.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one (<span class="k">1</span><span class="k">2</span><span class="k">3</span>, <span class="k">←</span><span class="k">→</span> + <span class="k">SPACE</span>, or click)</p><div class="cards">' +
+  ov.innerHTML = '<div class="card0"><h2>ROUND ' + S.round + ' WON!</h2><p>Next at the throne: <b>' + next.name + '</b>' + (next.look && !S.endless ? ' (' + next.look.toLowerCase() + ')' : '') + '.<br>' + (S.learned ? '<span class="learn"><b>He learned:</b> ' + S.learned + '</span><br>' : '') + 'Pick one (<span class="k">1</span><span class="k">2</span><span class="k">3</span>, <span class="k">←</span><span class="k">→</span> + <span class="k">SPACE</span>, or click)</p><div class="cards">' +
     offered.map((c, i) => '<div class="c' + (c.relic ? ' relic' : '') + '" data-i="' + i + '"><div class="i" style="background:' + c.c + ';color:' + (/^#(f|e|d|c)/i.test(c.c) ? '#2a1240' : '#fff') + '">' + (ICON_SVG[c.id] ? '<svg viewBox="0 0 24 24" width="58%" height="58%">' + ICON_SVG[c.id] + '</svg>' : '') + '</div>' + (c.relic ? '<div class="rl">RELIC</div>' : '') + '<div class="n">' + (i + 1) + '. ' + c.n + '</div><div class="t">' + c.t + '</div></div>').join('') + '</div></div>';
   S.giftSel = 0; markGift();
   ov.querySelectorAll('.c').forEach((el) => (el.onclick = () => { if (downAt <= ovShownAt) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(+el.dataset.i); else setTimeout(() => { if (S.mode === 'cards') chooseCard(+el.dataset.i); }, w * 1000 + 30); }));
@@ -1165,8 +1170,8 @@ function loseTip() {
 function showLose() {
   document.querySelectorAll('.banner,.float').forEach((e) => e.remove());
   musicStop(); ovShownAt = S.rt;
-  const why = S.loseReason === 'sus' ? 'Sir Brannoc saw one bone too many.' : 'A bone shattered and there was no spare left.';
-  ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': Sir Brannoc ' + H.def.title + '.</p><p class="tip"><b>Next time:</b> ' + loseTip() + '</p>' + statsHtml() +
+  const why = S.loseReason === 'sus' ? 'The hero saw one bone too many.' : 'A bone shattered and there was no spare left.';
+  ov.innerHTML = '<div class="card0"><h1>' + (S.loseReason === 'sus' ? 'THE HERO NOTICED.' : 'OUT OF BONES.') + '</h1><p>' + why + '<br>Round ' + S.round + ': ' + H.def.name + '.</p><p class="tip"><b>Next time:</b> ' + loseTip() + '</p>' + statsHtml() +
     '<div><span class="btn" id="bRetry">R · RETRY ROUND ' + S.round + '</span> <span class="btn alt" id="bNew">N · NEW RUN</span> <span class="btn alt" id="bMenu">ESC · MENU</span></div>' + (S.round > 1 ? '<p class="sub">Retry keeps your relics, adds spare bones and sends a weaker hero (more each time you lose in a row).</p>' : S.diff.key === 'normal' || S.diff.key === 'hard' ? '<p class="sub">First time? APPRENTICE (menu) gives you 5 spare bones and slower falls.</p>' : '') + '</div>';
   $('bRetry').onclick = () => { if (ovClick()) retryRound(); }; $('bNew').onclick = () => { if (ovClick()) startRun(S.diff.key); }; $('bMenu').onclick = () => { if (ovClick()) showTitle(); };
 }
@@ -1184,7 +1189,7 @@ let paused = false;
 function togglePause() {
   if (S.mode !== 'fight') return;
   paused = !paused;
-  if (paused) { ov.innerHTML = '<div class="card0"><h1>PAUSED</h1><p>The King is having a little sit-down.</p><div><span class="btn" id="bRes">P / ESC · RESUME</span> <span class="btn alt" id="bMenu">MENU</span></div></div>'; $('bRes').onclick = togglePause; $('bMenu').onclick = () => { paused = false; showTitle(); }; }
+  if (paused) { ov.innerHTML = '<div class="card0"><h1>PAUSED</h1><p>The King is having a little sit-down.</p><div><span class="btn" id="bRes">P / ESC / CLICK · RESUME</span> <span class="btn alt" id="bMenu">MENU</span></div></div>'; $('bMenu').onclick = (e) => { e.stopPropagation(); paused = false; showTitle(); }; ov.onclick = (e) => { if (paused && !e.target.closest('#bMenu')) togglePause(); }; }
   else closeOverlay();
 }
 
@@ -1240,7 +1245,7 @@ function updateHud() {
   const hm = markEl('hero');
   if (S.mode === 'fight' && H.ai !== 'enter' && (S.sus > 3 || H.ai === 'stun' || H.ai === 'trapped')) {
     if (H.ai === 'stun' || H.ai === 'trapped') { hm.className = 'mark'; hm.style.fontSize = '30px'; hm.textContent = '✦ ✧ ✦'; hm.style.color = ''; }
-    else { const n = Math.min(3, Math.floor(S.sus / 33.4) + 1); hm.className = 'mark look'; hm.style.fontSize = (40 + n * 8) + 'px'; hm.textContent = '?'.repeat(n); hm.style.color = n >= 3 ? '#ff4a3a' : n === 2 ? '#ffb03a' : '#ffe14a'; }
+    else { const n = S.sus >= 80 ? 3 : S.sus >= 45 ? 2 : 1; hm.className = 'mark look'; hm.style.fontSize = (40 + n * 8) + 'px'; hm.textContent = '?'.repeat(n); hm.style.color = n >= 3 ? '#ff4a3a' : n === 2 ? '#ffb03a' : '#ffe14a'; }
     placeEl(hm, new THREE.Vector3(H.x + 1.4, 2.9 * heroScale(), H.z));
   } else hm.style.display = 'none';
   // power-strike tag
