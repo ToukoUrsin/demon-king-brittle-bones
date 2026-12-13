@@ -8,7 +8,7 @@ Trailer: https://youtu.be/gbVKQqxdTtA (its close-ups are path-traced renders of 
 
 ## Play
 - WASD / arrows: run (or hold the left mouse button to run to the cursor)
-- SPACE (or right-click): next to the King, pop the bone you carry back in; anywhere else (from round 2), throw it at the hero
+- SPACE (or right-click): next to the King, pop the bone you carry back in; anywhere else (once you have popped your first bone), throw it at the hero
 - M mute, P pause
 - Title screen: R (or click) picks a start round (1, 3, 5 or 7). After a loss: R retries the round with your relics, N starts a new run
 
@@ -17,7 +17,7 @@ Trailer: https://youtu.be/gbVKQqxdTtA (its close-ups are path-traced renders of 
 npm ci
 npm run build   # dist/ is the itch.io upload
 ```
-The 3D models, music and sound effects are made in code with three.js and WebAudio. The character voices are short lines generated with the open-weight Kokoro text-to-speech model (Apache-2.0) and shipped as mp3 files in `public/vo/`.
+The 3D models, music and sound effects are made in code with three.js and WebAudio. The character voices are short lines generated with the open-weight Kokoro-82M text-to-speech model (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M) by `tools/voices.mjs` and shipped as mp3 files in `public/vo/`; they are the only audio files in the build.
 
 ## Tests
 `tools/v3test.mjs` (run with Playwright on a build machine): `shots` (screenshots of rounds 1, 3 and 7), `balance` (autoplay bots of several skills on all three difficulties), `realkeys` (a run driven only by real key presses), `phone` (844x390).

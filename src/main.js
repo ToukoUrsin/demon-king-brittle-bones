@@ -83,7 +83,7 @@ const HE = buildHero(); scene.add(HE.hero); HE.hero.rotation.y = Math.PI;
 const IM = buildImp(); scene.add(IM.imp); IM.imp.scale.setScalar(1.2);
 // x-ray: where the King or the throne hides the imp, he shows as a flat green shape
 {
-  const xm = new THREE.MeshBasicMaterial({ color: 0x7dff5a, transparent: true, opacity: 0.38, depthWrite: false, depthFunc: THREE.GreaterDepth });
+  const xm = new THREE.MeshBasicMaterial({ color: 0x7dff5a, transparent: true, opacity: 0.6, depthWrite: false, depthFunc: THREE.GreaterDepth });
   const ms = []; IM.imp.traverse((m) => { if (m.isMesh) ms.push(m); });
   for (const m of ms) { m.renderOrder = 10; const x = new THREE.Mesh(m.geometry, xm); x.renderOrder = 5; x.userData.xray = true; m.add(x); }
 }
@@ -322,7 +322,7 @@ function snapPart(p, src) {
   if (!S.quietSnap) floatText('SNAP!', wp.clone().add(new THREE.Vector3(0, 0.6, 0)), '#ffe14a', 62);
   const first = !S.tut.firstSnap; S.tut.firstSnap = true;
   slowmo(first ? 1.1 : 0.35, first ? 0.3 : 0.5);
-  S.punch = first ? 1 : 0.4; S.punchAt.copy(wp);
+  S.punch = first ? 0.7 : 0.15; S.punchAt.copy(wp);
   const k = kind(p);
   later(0.15, () => { if (S.mode === 'fight') say('minion', LINES.minionSnap[k]); });
   later(0.9, () => { if (S.mode === 'fight' && p.state !== 'on') say('king', pick(LINES.kingSnap[k])); });
@@ -381,7 +381,7 @@ function sendSpare(p) {
   const [tx, tz] = landingSpot(T, wp);
   launch(p, wp, T, tx, tz);
   sfx.snap(); burst(wp, 8);
-  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.8, 1.6, 0)), '#ffd9a0', 44);
+  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.8, 1.6, 0)), '#ffd9a0', 40);
   if (!S.tut.spareHint) { S.tut.spareHint = true; hint('A <b>spare</b> from the chest. Catch it!', 3.5, 'catch', true); }
 }
 
@@ -457,6 +457,7 @@ function resolveAttack() {
   // a King in one piece hits hard; a missing or badly cracked bone makes him weak
   const whole = kingWhole(); dmg *= S.round === 1 ? 0.6 + 0.4 * whole : 0.35 + 0.65 * whole;
   if (S.round >= 3) dmg *= 0.85;
+  if (S.round === 1 && !S.endless) dmg *= 0.8;
   if (whole < 0.75) floatText('WEAK HIT', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#c8b8ff', 28);
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
@@ -1089,7 +1090,8 @@ function closeOverlay() { ov.innerHTML = ''; }
 let titleSel = null, titleRound = 1;
 function showTitle() {
   setMood(1); S.mode = 'title'; $('hud').classList.add('hidden');
-  if (!titleSel) titleSel = (bestFor('easy') >= 8 || bestFor('normal') || bestFor('hard')) ? 'normal' : 'easy';
+  if (!titleSel) titleSel = 'normal';
+  chest.sign.visible = false;
   const dcard = (k) => { const d = DIFFS[k]; const b = bestFor(k); return '<div class="diff ' + (k === titleSel ? 'sel' : '') + '" data-k="' + k + '"><div class="n">' + d.name + '</div><div class="t">' + d.blurb + '</div>' + (b ? '<div class="best">Best: ' + b + (b === 1 ? ' round won' : ' rounds won') + (b >= 8 ? ' ★' : '') + '</div>' : '') + '</div>'; };
   ov.innerHTML = '<div class="card0"><h1>THE DEMON KING<br>HAS BRITTLE BONES</h1>' +
     '<p>He is 900 years old. He insists on fighting the hero <i>himself</i>.<br>You are his imp. Catch his bones, pop them back in, and never let the hero see.</p>' +
@@ -1183,7 +1185,7 @@ function togglePause() {
 // ---------- HUD ----------
 let hintRect = null;
 function updateHud() {
-  chest.sign.visible = S.mode === 'title' || (S.mode === 'fight' && (parts.some((p) => p.state === 'shattered') || flyers.some((f) => f.p.spare && f.t < 0.6)));
+  chest.sign.visible = (S.mode === 'fight' && (parts.some((p) => p.state === 'shattered') || flyers.some((f) => f.p.spare && f.t < 0.6)));
   const hEl = $('hint');
   if (hEl.style.display === 'block' && S.mode === 'fight' && ((hintKey === 'pop' && !S.carry.length) || (hintKey === 'catch' && !flyers.length) || (hintKey === 'throw' && !S.carry.length))) clearHint();
   if (hEl.style.display === 'block') {
@@ -1309,8 +1311,8 @@ addEventListener('keydown', (e) => {
   const m = S.mode;
   if (m === 'title') {
     const order = ['easy', 'normal', 'hard'];
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { titleSel = order[Math.max(0, order.indexOf(titleSel) - 1)]; showTitle(); }
-    else if (e.code === 'ArrowRight' || e.code === 'KeyD') { titleSel = order[Math.min(2, order.indexOf(titleSel) + 1)]; showTitle(); }
+    if (['ArrowLeft', 'KeyA', 'ArrowUp', 'KeyW'].includes(e.code)) { titleSel = order[Math.max(0, order.indexOf(titleSel) - 1)]; showTitle(); }
+    else if (['ArrowRight', 'KeyD', 'ArrowDown', 'KeyS'].includes(e.code)) { titleSel = order[Math.min(2, order.indexOf(titleSel) + 1)]; showTitle(); }
     else if (e.code === 'Space' || e.code === 'Enter') startRun(titleSel, titleRound);
     else if (e.code === 'KeyR') { const rs = [1, 3, 5, 7]; titleRound = rs[(rs.indexOf(titleRound) + 1) % rs.length]; showTitle(); }
     return;

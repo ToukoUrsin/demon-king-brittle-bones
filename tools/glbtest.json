@@ -1,1 +1,0 @@
-{"viewport":[1920,1080],"steps":[["eval","__dk.start('normal')"],["adv",3,12],["eval","__dk.whisper(1)"],["adv",0.62,12],["eval","__dk.IS.x=-0.4; __dk.IS.z=1.9; __dk.clean(2)"],["eval","__dk.snap('armL')"],["adv",0.3,24],["eval","__dk.cam([3.8,4.0,8.5],[-1.4,2.2,0.5],36,0)"],["adv",0.02,50],["shot","t_engine"],["glb","t_static","static"],["glb","t_dyn","dynamic"]]}

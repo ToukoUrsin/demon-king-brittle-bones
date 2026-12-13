@@ -1,1 +1,0 @@
-{"viewport":[1280,720],"steps":[["eval","__dk.start('easy'); __dk.sim(60); JSON.stringify(__dk.state())"],["eval","__dk.start('normal'); __dk.sim(60); JSON.stringify(__dk.state())"]]}
