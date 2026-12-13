@@ -265,7 +265,7 @@ function attachPart(p, silent) {
 function shieldBash() {
   if (S.mode !== 'fight' || H.ai === 'flee' || H.ai === 'enter' || H.ai === 'noticed') return;
   const p = weightedPart(attachedParts()); if (!p) return;
-  floatText('SHIELD BASH!', new THREE.Vector3(H.x, 4.6, H.z), '#ffb36a', 30); sfx.heroHit(); S.shake = Math.max(S.shake, 0.4); KS.flinch = 1;
+  floatText('SHIELD BASH!', new THREE.Vector3(H.x, 4.6, H.z), '#ffb36a', 40); sfx.heroHit(); S.shake = Math.max(S.shake, 0.4); KS.flinch = 1;
   p.cracks = Math.max(p.cracks, S.mods.maxC); S.quietSnap = true; crackPart(p, 0.01, 'hero'); S.quietSnap = false;
   if (!S.tut.bashHint) { S.tut.bashHint = true; hint('<b>Shield bash!</b> A bone flew off: catch it at the red X, then pop it back in.', 4, 'bash', true); }
 }
@@ -364,7 +364,7 @@ function updateFlyers(dt) {
     if (p.g.position.y <= 0.25 || f.t > f.T + 0.4) {
       f.marker.visible = false; flyers.splice(i, 1);
       // round 1, before your first catch: the bone bounces back up instead of shattering
-      if (S.mode === 'fight' && S.round === 1 && !S.endless && !S.tut.caught && (S.r1Bounces = (S.r1Bounces || 0) + 1) <= 3) { const wp = p.g.position.clone(); wp.y = 0.4; sfx.bonk(); floatText('BOING!', wp.clone().add(new THREE.Vector3(0, 2.2, 0)), '#ffe14a', 32); const T = 1.6 / S.mods.fall; const [tx, tz] = landingSpot(T, wp); launch(p, wp, T, tx, tz); hint('Catch it: stand on the red <b>X</b>!', 3, 'catch', true); continue; }
+      if (S.mode === 'fight' && S.round === 1 && !S.endless && !S.tut.caught && (S.r1Bounces = (S.r1Bounces || 0) + 1) <= 3) { const wp = p.g.position.clone(); wp.y = 0.4; sfx.bonk(); floatText('BOING!', wp.clone().add(new THREE.Vector3(0, 2.2, 0)), '#ffe14a', 40); const T = 1.6 / S.mods.fall; const [tx, tz] = landingSpot(T, wp); launch(p, wp, T, tx, tz); hint('Catch it: stand on the red <b>X</b>!', 3, 'catch', true); continue; }
       shatter(p);
     }
   }
@@ -392,7 +392,7 @@ function sendSpare(p) {
   const [tx, tz] = landingSpot(T, wp);
   launch(p, wp, T, tx, tz);
   sfx.snap(); burst(wp, 8);
-  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.4, 2.6, 0)), '#ffd9a0', 32);
+  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.4, 2.6, 0)), '#ffd9a0', 40);
   if (!S.tut.spareHint) { S.tut.spareHint = true; hint('A <b>spare</b> from the chest. Catch it!', 3.5, 'catch', true); }
 }
 
