@@ -17,7 +17,7 @@ Theme: "Fragile: protect something that can easily break." The fragile thing is 
 
 ## Relics and boosts (1 of 3 after each round: two relics, one boost)
 Relics: Boomerang Arm, Skull Cannon, Rib Cage, Cape of Night, Calcium Golem, Ricochet, Hot Bones. Boosts: Spare Femur, Imp Sneakers, Bone Magnet, Slow Gravity Hex, Calcium Smoothie, Pep Talk.
-The hero learns one counter per round from what you did most (a pot helmet against throws, a faster gaze against pops, farther bones, faster sidekicks).
+When the gaze catches something odd, the hero stares at it for a moment (the sweep slows), so being seen costs more.
 
 ## Difficulty
 Apprentice (5 spares, slow bones, sleepy gaze) · Minion (3 spares) · Royal Physician (2 spares, fast bones, sharp gaze).

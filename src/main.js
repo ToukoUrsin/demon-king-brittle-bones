@@ -36,6 +36,7 @@ renderer.setSize(W(), WH());
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 document.body.prepend(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); const d = document.createElement('div'); d.id = 'glLost'; d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#160c28ee;color:#f2ede3;font:700 22px sans-serif;z-index:99;cursor:pointer;text-align:center;padding:20px'; d.textContent = 'The graphics card reset. Click to reload the throne room.'; d.onclick = () => location.reload(); document.body.appendChild(d); });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2b1650);
 scene.fog = new THREE.Fog(0x2b1650, 22, 46);
@@ -355,7 +356,12 @@ function updateFlyers(dt) {
     const dx = p.g.position.x - IS.x, dz = p.g.position.z - IS.z;
     const catchR = 0.95 * S.mods.magnet;
     if (p.vel.y < 0 && p.g.position.y < 2.2 && Math.hypot(dx, dz) < catchR && !S.carry.length && S.mode === 'fight') { catchFlyer(i); continue; }
-    if (p.g.position.y <= 0.25 || f.t > f.T + 0.4) { f.marker.visible = false; flyers.splice(i, 1); shatter(p); }
+    if (p.g.position.y <= 0.25 || f.t > f.T + 0.4) {
+      f.marker.visible = false; flyers.splice(i, 1);
+      // round 1, before your first catch: the bone bounces back up instead of shattering
+      if (S.mode === 'fight' && S.round === 1 && !S.endless && !S.tut.caught && (S.r1Bounces = (S.r1Bounces || 0) + 1) <= 3) { const wp = p.g.position.clone(); wp.y = 0.4; sfx.bonk(); floatText('BOING!', wp.clone().add(new THREE.Vector3(0, 0.8, 0)), '#ffe14a', 44); const T = 1.6 / S.mods.fall; const [tx, tz] = landingSpot(T, wp); launch(p, wp, T, tx, tz); hint('Catch it: stand on the red <b>X</b>!', 3, 'catch', true); continue; }
+      shatter(p);
+    }
   }
 }
 
@@ -759,7 +765,7 @@ function popBone() {
   floatText('POP!', partMid(p), '#7dff6a', 62);
   clearHint('pop');
   if (coneSeesKing()) {
-    addSus(22, 'pop'); S.stats.seen++;
+    addSus(34, 'pop'); S.stats.seen++;
     later(0.25, () => { if (S.mode === 'fight') say('hero', pick(LINES.heroSeesPop), 2); });
     later(0.1, () => floatText('HE SAW THAT!', new THREE.Vector3(H.x, 3.9 * heroScale(), H.z), '#ff6a3a', 40));
   } else {
@@ -831,10 +837,11 @@ function updateCones(dt) {
   const fighting = S.mode === 'fight' && H.ai !== 'enter';
   const busy = ['stun', 'trapped', 'lunge', 'noticed', 'flee'].includes(H.ai);
   const night = S.mods.relic.night ? 0.6 : 1;
-  const bard = BDS.on && BDS.verseT > 0 && BDS.stunT <= 0 ? 1.5 : 1;
+  const bard = BDS.on && BDS.verseT > 0 && BDS.stunT <= 0 ? 1.35 : 1;
   const sweep = (d.sweep || 0.5) * S.diff.sweep * (S.learn.soon ? 1.15 : 1);
   CONE.on = fighting && !busy && S.t >= S.coneFrom;
-  if (CONE.on || fighting) H.ph += dt * sweep;
+  // when his gaze catches something odd he stares at it for a moment
+  if (CONE.on || fighting) H.ph += dt * sweep * (CONE.alarm > 0.5 ? 0.35 : 1);
   CONE.x = H.x - 0.2; CONE.z = H.z;
   CONE.ang = Math.PI + 1.1 * Math.sin(H.ph);
   CONE.w = (d.cone || 0.27) * night * bard;
@@ -851,17 +858,17 @@ function updateCones(dt) {
   for (const c of CONES) {
     if (!c.on) { c.alarm = 0; continue; }
     let r = 0;
-    if (missing.length && (inCone(c, KX + 0.3, KZ) || inCone(c, KX + 0.9, KZ + 0.6))) { r += missing.some((p) => kind(p) === 'head') ? 21 : 15; why = why || 'missing'; line = line || 'missing'; }
-    if (S.carry.length && inCone(c, IS.x, IS.z)) { r += 12; why = why || (c === SQCONE ? 'squire' : 'carry'); line = line || 'carry'; }
+    if (missing.length && (inCone(c, KX + 0.3, KZ) || inCone(c, KX + 0.9, KZ + 0.6))) { r += missing.some((p) => kind(p) === 'head') ? 30 : 22; why = why || 'missing'; line = line || 'missing'; }
+    if (S.carry.length && inCone(c, IS.x, IS.z)) { r += 16; why = why || (c === SQCONE ? 'squire' : 'carry'); line = line || 'carry'; }
     for (const f of flyers) if (inCone(c, f.p.g.position.x, f.p.g.position.z)) { r += 4; why = why || 'flying'; }
-    if (c === SQCONE) r *= 0.5;
+    if (c === SQCONE) r *= 0.4;
     c.alarm = damp(c.alarm, r > 0 ? 1 : 0, 10, dt);
     rate += r;
   }
   if (rate > 0) {
     addSus(rate * dt * S.diff.sus, why);
     if (line && S.rt - (S.seenLineAt || -9) > 4) { S.seenLineAt = S.rt; if (line === 'missing') say('hero', pick(LINES.heroSees.missing), 2); else say(SQCONE.alarm > 0.5 ? 'squire' : 'hero', SQCONE.alarm > 0.5 ? pick(LINES.squirePoint).replace('{B}', 'GOBLIN') : pick(LINES.heroSeesCarry), 2); if (SQCONE.alarm > 0.5) { SQS.ai = 'point'; SQS.t = 1.2; } }
-  } else S.sus = Math.max(0, S.sus - 4 * dt);
+  } else S.sus = Math.max(0, S.sus - 2.5 * dt);
   if (SQS.ai === 'point') { SQS.t -= dt; if (SQS.t <= 0) SQS.ai = 'idle'; }
   if (CONE.on && !S.tut.coneHint) { S.tut.coneHint = true; hint('His <b>gaze</b>! Never let it see a missing bone.', 5, 'cone', true); }
 }
@@ -983,7 +990,7 @@ function setNight() {
   hemi.intensity = n ? 0.75 : 1.4; sun.intensity = n ? 1.1 : 2.3;
 }
 function setupRound(retry) {
-  S.bashed = [];
+  S.bashed = []; S.r1Bounces = 0;
   if (!retry) snapRound();
   clearTalk();
   timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round); setNight();
@@ -1004,8 +1011,7 @@ function setupRound(retry) {
   S.sus = Math.min(10, Math.max(0, S.sus * 0.15));
   const noSpare = S.spares < 1 && S.round > 1; if (noSpare) S.spares = 1;
   // round 1: his gaze joins after your first pop (or after half a minute)
-  S.coneFrom = S.round === 1 && !S.endless ? 1e9 : S.t + 4;
-  if (S.round === 1 && !S.endless) later(30, () => { if (S.coneFrom > 1e8) S.coneFrom = S.t; });
+  S.coneFrom = S.t + (S.round === 1 && !S.endless ? 3 : 4);
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
   $('heroName').innerHTML = S.heroNameHtml = '<span class="rw">ROUND </span><span class="rs">R</span>' + S.round + ' · <span class="hn">SIR </span>BRANNOC ' + d.title.toUpperCase();
   later(2.1, () => say('hero', (S.startAt > 1 && /^Five times/.test(d.intro)) ? "I'm BACK. I've been doing push-ups." : d.intro, 3.2));
@@ -1058,7 +1064,7 @@ function winRound() {
   for (const f of flyers) { f.marker.visible = false; f.p.state = 'shattered'; f.p.g.visible = false; } flyers.length = 0;
   for (const o of thrown) { o.p.state = 'shattered'; o.p.g.visible = false; } thrown.length = 0;
   (S.hist = S.hist || []).push({ r: S.round, sus: Math.round(S.sus), spares: S.spares });
-  S.learned = heroLearns();
+  S.learned = '';
   saveBest();
   later(3.6, () => { if (S.round >= 8 && !S.endless) showVictory(); else showCards(); });
 }
@@ -1324,7 +1330,7 @@ addEventListener('keydown', (e) => {
     return;
   }
 
-  if (m === 'cards') { if (['ArrowLeft', 'KeyA', 'ArrowUp', 'KeyW'].includes(e.code)) { S.giftSel = Math.max(0, (S.giftSel || 0) - 1); markGift(); return; } if (['ArrowRight', 'KeyD', 'ArrowDown', 'KeyS'].includes(e.code)) { S.giftSel = Math.min(offered.length - 1, (S.giftSel || 0) + 1); markGift(); return; } let i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') i = S.giftSel || 0; if (i < 0) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(i % 3); else setTimeout(() => { if (S.mode === 'cards') chooseCard(i % 3); }, w * 1000 + 30); return; }
+  if (m === 'cards') { if (['ArrowLeft', 'KeyA', 'ArrowUp', 'KeyW'].includes(e.code)) { S.giftSel = Math.max(0, (S.giftSel || 0) - 1); markGift(); return; } if (['ArrowRight', 'KeyD', 'ArrowDown', 'KeyS'].includes(e.code)) { S.giftSel = Math.min(offered.length - 1, (S.giftSel || 0) + 1); markGift(); return; } let i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') { if (S.rt - ovShownAt < 1.2) return; i = S.giftSel || 0; } if (i < 0) return; const w = 0.9 - (S.rt - ovShownAt); if (w <= 0) chooseCard(i % 3); else setTimeout(() => { if (S.mode === 'cards') chooseCard(i % 3); }, w * 1000 + 30); return; }
   if (m === 'lose' && ov.innerHTML) { if (!ovReady()) return; if (e.code === 'KeyR' || e.code === 'Enter' || e.code === 'Space') retryRound(); else if (e.code === 'KeyN') startRun(S.diff.key); else if (e.code === 'Escape') showTitle(); return; }
   if (m === 'victory') { if (!ovReady()) return; if (e.code === 'Enter' || e.code === 'Space') goEndless(); else if (e.code === 'Escape') showTitle(); }
 });
