@@ -4,10 +4,11 @@ A browser game for MigJam #45 (theme: *Fragile: protect something that can easil
 
 The Demon King is 900 years old and insists on fighting the hero himself. Every swing cracks one of his own bones. You are his imp: catch the bones that fly off, pop them back in, and never let the hero's sweeping gaze see him missing one. From round 2 you can also throw a bone at the hero, and after every round a relic changes the King's body (Boomerang Arm, Skull Cannon, Rib Cage, Cape of Night, Calcium Golem, Ricochet, Hot Bones).
 
+Trailer: https://youtu.be/my_xkIWbM6Y (its close-ups are path-traced renders of the game's own scenes; the shots with the HUD are the real game)
+
 ## Play
 - WASD / arrows: run (or hold the left mouse button to run to the cursor)
 - SPACE (or right-click): next to the King, pop the bone you carry back in; anywhere else (from round 2), throw it at the hero
-- Phone (sideways): stick to run, one POP/THROW button
 - M mute, P pause
 - Title screen: R (or click) picks a start round (1, 3, 5 or 7). After a loss: R retries the round with your relics, N starts a new run
 

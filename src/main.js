@@ -113,7 +113,7 @@ function makeCone(color) {
   g.position.y = 0.045; g.visible = false; scene.add(g);
   return { g, fill, edge, on: false, x: 0, z: 0, ang: Math.PI, w: 0.27, r: 13, col: color, alarm: 0, vis: 0 };
 }
-const CONE = makeCone(0xffd21a), CONE2 = makeCone(0x8ad8ff), SQCONE = makeCone(0xff8a1a);
+const CONE = makeCone(0xffe14a), CONE2 = makeCone(0x8ad8ff), SQCONE = makeCone(0xff8a1a);
 const CONES = [CONE, CONE2, SQCONE];
 function inCone(c, x, z) {
   if (!c.on) return false;
@@ -138,7 +138,7 @@ function updateWaves(dt) {
     const w = waves[i]; w.t += dt; const k = w.t / w.life;
     w.m.scale.setScalar(0.3 + k * w.maxR); w.m.material.opacity = 0.9 * (1 - k);
     if (w.dir) w.m.position.x += w.dir * dt * 6;
-    if (k >= 1) { scene.remove(w.m); w.m.geometry.dispose(); waves.splice(i, 1); }
+    if (k >= 1) { scene.remove(w.m); w.m.geometry.dispose(); w.m.material.dispose(); waves.splice(i, 1); }
   }
 }
 // landing markers pool
@@ -280,7 +280,7 @@ function crackPart(p, amt, src) {
 function underUi(x, z) {
   const [sx, sy] = scr(new THREE.Vector3(x, 0, z));
   for (const id of ['tray', 'hint', 'hud']) { const el = $(id); if (!el || el.offsetParent === null) continue; const r = el.getBoundingClientRect(); if (!r.width) continue; if (sx > r.left - 50 && sx < r.right + 50 && sy > r.top - 60 && sy < r.bottom + 40) return true; }
-  return sy > WH() - 40 || sx < 40 || sx > W() - 40;
+  return sy > WH() - 60 || sx < 90 || sx > W() - 90;
 }
 // where a bone comes down: reachable for the imp, never trivial, never under the HUD
 function landingSpot(T, from, near) {
@@ -293,7 +293,7 @@ function landingSpot(T, from, near) {
     const dist = near === 'king' ? rand(0.3, 1.6) : tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach * (S.round === 1 ? 0.7 : 1));
     tx = cx + Math.cos(a) * dist; tz = cz + Math.sin(a) * dist * 0.8;
     tries++;
-  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || Math.hypot(tx - CHEST.x, tz - CHEST.z) < 1.4 || Math.hypot(tx - CAUL.x, tz - CAUL.z) < 1.4 || underUi(tx, tz)) && tries < 40);
+  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || Math.hypot(tx - CHEST.x, tz - CHEST.z) < 1.4 || Math.hypot(tx - CAUL.x, tz - CAUL.z) < 1.4 || (tz < CAUL.z && tz > CAUL.z - 2.8 && Math.abs(tx - CAUL.x) < 1.9) || underUi(tx, tz)) && tries < 40);
   return [clamp(tx, BOUNDS.x0 + 0.6, BOUNDS.x1 - 0.8), clamp(tz, BOUNDS.z0 + 0.5, BOUNDS.z1 - 0.4)];
 }
 function launch(p, wp, T, tx, tz) {
@@ -455,6 +455,7 @@ function resolveAttack() {
   const sp = spareOf(a); if (sp) dmg *= SPARE_FX[sp].dmg;
   // a King in one piece hits hard; a missing or badly cracked bone makes him weak
   const whole = kingWhole(); dmg *= S.round === 1 ? 0.6 + 0.4 * whole : 0.35 + 0.65 * whole;
+  if (S.round >= 3) dmg *= 0.85;
   if (whole < 0.75) floatText('WEAK HIT', new THREE.Vector3(KX + 1.2, 5.2, KZ), '#c8b8ff', 28);
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
@@ -487,8 +488,11 @@ function resolveAttack() {
   H.x = Math.min(H.x + 0.35, 3.4);
   if (rng() < 0.2) say('hero', pick(LINES.heroHit), 1.6);
 }
+// round 1 is the lesson: the hero cannot fall until you have popped a bone back in once
+function r1Guard() { return S.round === 1 && !S.endless && (S.startAt || 1) === 1 && !(S.stats.pops > 0); }
 function hurtHero(dmg) {
   H.hp = Math.max(0, H.hp - dmg); H.flash = 1; sfx.hit(); slowmo(0.07, 0.05);
+  if (H.hp <= 0 && r1Guard()) { H.hp = 1; if (S.rt - (S.r1HintAt || -99) > 6) { S.r1HintAt = S.rt; hint('Pop a bone back in to finish him!', 4, 'pop', true); floatText('NOT YET!', new THREE.Vector3(H.x, 3.2, H.z), '#ff6a6a', 40); } return; }
   if (H.hp <= 0) winRound();
 }
 function updateKing(dt) {
@@ -549,7 +553,7 @@ function hitWith(o) {
   sfx.bonk(); burst(at, 10); S.shake = Math.max(S.shake, 0.3);
   if (o.target === 'hero' && heroTargetable()) {
     const skull = S.mods.relic.skull && o.by !== 'king';
-    let dmg = o.by === 'king' ? 22 * S.mods.kingDmg : 12 * S.mods.throwDmg * (skull ? (head ? 4 : 2) : 1) * (S.learn.helmet ? 0.7 : 1);
+    let dmg = o.by === 'king' ? 22 * S.mods.kingDmg : 14 * S.mods.throwDmg * (skull ? (head ? 4 : 2) : 1) * (S.learn.helmet ? 0.7 : 1);
     floatText(o.by === 'king' ? 'ARM-ERANG!' : skull && head ? 'SKULL CANNON!' : 'BONK!', at.clone().add(new THREE.Vector3(0, 1.2, 0)), '#ffd23a', 56);
     if (o.by !== 'king') S.stats.hits++;
     if (S.mods.relic.hot && o.by !== 'king') { H.burn = 3; floatText('HOT!', at.clone().add(new THREE.Vector3(0.6, 2, 0)), '#ff7a2a', 34); }
@@ -647,7 +651,7 @@ function stunHero(sec, quiet) {
 }
 function updateHero(dt) {
   const h = H; h.t -= dt;
-  if (h.burn > 0 && S.mode === 'fight') { h.burn -= dt; h.hp -= 3 * dt; h.flash = Math.max(h.flash, 0.4); if (h.hp <= 0) { winRound(); return; } }
+  if (h.burn > 0 && S.mode === 'fight') { h.burn -= dt; h.hp -= 3 * dt; h.flash = Math.max(h.flash, 0.4); if (h.hp <= 0) { if (r1Guard()) h.hp = 1; else { winRound(); return; } } }
   h.flash = Math.max(0, h.flash - dt * 3); h.stunT = Math.max(0, h.stunT - dt);
   const home = KX + 4.4;
   if (S.mode === 'won' || h.ai === 'flee') {
@@ -693,7 +697,7 @@ function updateHero(dt) {
     }
   } else if (h.ai === 'trapped') {
     h.x = damp(h.x, KX + 1.7, 10, dt); h.hp -= 4 * dt; h.flash = Math.max(h.flash, 0.25);
-    if (h.hp <= 0) { winRound(); return; }
+    if (h.hp <= 0) { if (r1Guard()) h.hp = 1; else { winRound(); return; } }
     if (h.t <= 0) { h.ai = 'back'; h.t = 0.4; }
   } else if (h.ai === 'back' || h.ai === 'stagger') {
     h.x = damp(h.x, home, 6, dt); if (h.t <= 0) h.ai = 'idle';
@@ -869,10 +873,10 @@ function drawCones(dt) {
     const sy = Math.tan(c.w) / Math.tan(CONE_BASE);
     c.fill.scale.set(c.r, c.r * sy, 1); c.edge.scale.set(c.r, c.r * sy, 1);
     const a = c.alarm;
-    c.fill.material.color.setHex(a > 0.5 ? 0xff5a3a : c.col); c.edge.material.color.setHex(a > 0.5 ? 0xff5a3a : c.col);
-    c.fill.material.opacity = c.vis * (0.3 + 0.18 * a + 0.04 * Math.sin(S.rt * 6));
+    c.fill.material.color.setHex(c.col); c.edge.material.color.setHex(a > 0.5 ? 0xff3a2a : c.col);
+    c.fill.material.opacity = c.vis * (0.3 + 0.12 * a + 0.04 * Math.sin(S.rt * 6 + a * S.rt * 10));
     c.edge.material.opacity = c.vis * (0.8 + 0.2 * a);
-    for (const ln of c.g.children) if (ln.userData.side) { const ang = ln.userData.side * c.w; ln.scale.set(c.r, 1, 1); ln.position.set(Math.cos(ang) * c.r / 2, 0.003, -Math.sin(ang) * c.r / 2); ln.rotation.z = ang; ln.material.color.setHex(a > 0.5 ? 0xff5a3a : c.col); ln.material.opacity = c.vis * 0.85; }
+    for (const ln of c.g.children) if (ln.userData.side) { const ang = ln.userData.side * c.w; ln.scale.set(c.r, 1, 1); ln.position.set(Math.cos(ang) * c.r / 2, 0.003, -Math.sin(ang) * c.r / 2); ln.rotation.z = ang; ln.material.color.setHex(a > 0.5 ? 0xff3a2a : c.col); ln.material.opacity = c.vis * 0.85; }
   }
 }
 
@@ -969,7 +973,7 @@ function retryRound() {
   parts.forEach((p, i) => { attachPart(p, true); clearGlue(p); setSpare(p, s.parts[i].spare); p.cracks = s.parts[i].cracks; if (s.parts[i].state !== 'on') p.state = s.parts[i].state; });
   S.retries = (S.retries || 0) + 1;
   // losing the same round again: one more spare bone each time, and the hero comes back a little weaker
-  S.lossStreak = Math.min(4, (S.lossStreak || 0) + 1); S.spares += 1;
+  S.lossStreak = Math.min(3, (S.lossStreak || 0) + 1); if (S.lossStreak <= 2) S.spares += 1;
   closeOverlay(); clearHint(); musicStart(); setupRound(true);
 }
 function setNight() {
@@ -983,7 +987,7 @@ function setupRound(retry) {
   timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round); setNight();
   const d = H.def = roundDef(S.round);
   if (!retry) S.lossStreak = 0;
-  H.hpMax = H.hp = Math.round(d.hp * S.diff.hp * (1 - 0.08 * (S.lossStreak || 0)));
+  H.hpMax = H.hp = Math.round(d.hp * S.diff.hp * (1 - 0.05 * (S.lossStreak || 0)));
   H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lastStunAt = -99; H.n = 0; H.flash = 0; H.burn = 0; H.ph = rand(-0.6, 0.6); H.ribAt = -99;
   HE.rig.rotation.set(0, 0, 0);
   KS.ai = 'wait'; KS.attack = null; KS.n = 0; KS.forceSnap = false; KS.boomT = 7;
@@ -1007,7 +1011,7 @@ function setupRound(retry) {
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
   if (S.round === 5) later(4.2, () => say('bard', '♪ A ballad for the brave! ♪', 2.6));
   if (!retry && S.lastLearn) S.lastLearn = null;
-  if (noSpare) later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>.', 4, 'spare1'));
+  if (noSpare && !S.tut.spare1) { S.tut.spare1 = true; later(11.5, () => hint('The Royal Infirmary found you <b>one spare bone</b>.', 4, 'spare1')); }
   { const nw = S.endless ? '' : ({ 1: 'Catch his bones. Pop them back in.', 2: 'NEW: SPACE away from the King THROWS the bone', 3: 'NEW: a squire who watches YOU', 4: 'NEW: power strikes', 5: 'NEW: a bard. His song widens the gaze', 7: 'NEW: the mirror shield sees behind him' })[S.round]; banner('ROUND ' + S.round, 'Sir Brannoc ' + d.title + (nw ? '<br><b>' + nw + '</b>' : '')); }
   if (S.round === 2 && !S.endless && !S.tut.throwHint) later(9, () => { if (S.mode === 'fight' && !S.tut.thrown) { S.tut.throwHint = true; hint('Holding a bone? <b>SPACE</b> away from the King throws it at the hero!', 5, 'throw'); } });
 }
@@ -1091,8 +1095,8 @@ function showTitle() {
     '<div class="diffs">' + ['easy', 'normal', 'hard'].map(dcard).join('') + '</div>' +
     (IS_TOUCH ? '<p class="keys">stick: run · <b>POP/THROW</b> button: pop a bone back in, or throw it at the hero</p>' : '<p class="keys"><b>WASD</b> run · <b>SPACE</b> pop a bone back in (or throw it at the hero)</p>') +
     '<div class="starts"><span>START AT</span>' + [[1, 'Round 1'], [3, 'Round 3 · squire'], [5, 'Round 5 · bard'], [7, 'Round 7 · mirror']].map(([r, t]) => '<span class="st' + (r === titleRound ? ' sel' : '') + '" data-r="' + r + '">' + t + '</span>').join('') + '</div>' +
-    (IS_TOUCH ? '<div class="go gobtn">TAP HERE TO START</div></div>' : '<div class="go">PRESS SPACE (OR CLICK HERE) TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
-  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); if (titleSel === el.dataset.k) { startRun(titleSel, titleRound); return; } titleSel = el.dataset.k; showTitle(); }));
+    (IS_TOUCH ? '<div class="go gobtn">TAP HERE TO START</div></div>' : '<div class="go">CLICK A DIFFICULTY, OR PRESS SPACE, TO SERVE YOUR LIEGE</div><p class="sub">mouse: hold left to run, right-click = SPACE · M mute · P pause</p></div>');
+  ov.querySelectorAll('.diff').forEach((el) => (el.onclick = () => { audioInit(); titleSel = el.dataset.k; startRun(titleSel, titleRound); }));
   const go = ov.querySelector('.go'); if (go) go.onclick = (e) => { e.stopPropagation(); audioInit(); startRun(titleSel || 'easy', titleRound); };
   ov.onclick = (e) => { if (S.mode !== 'title' || e.target.closest('.diff, .st, .go, button, a, input')) return; audioInit(); startRun(titleSel || 'easy', titleRound); };
   ov.querySelectorAll('.st').forEach((el) => (el.onclick = () => { titleRound = +el.dataset.r; showTitle(); }));
@@ -1192,7 +1196,7 @@ function updateHud() {
   $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
   $('sus').style.width = S.sus + '%';
   $('susPanel').classList.toggle('hot', S.sus > 66);
-  { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
+  { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' && S.sus > 4 ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
   let sp = ''; for (let i = 0; i < Math.min(S.spares, 5); i++) sp += '<i class="bn"></i>'; if (S.spares > 5) sp += ' +' + (S.spares - 5);
   if (!S.spares) sp = '<b>NONE LEFT</b>';
   if ($('spares').innerHTML !== sp) $('spares').innerHTML = sp;
