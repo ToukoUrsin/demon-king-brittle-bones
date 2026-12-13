@@ -24,6 +24,11 @@ add('minion', [...Object.values(K.minionSnap), ...K.minionCover]);
 for (const t of K.squirePoint) for (const b of bones) add('squire', t.replace('{B}', b));
 add('squire', [...K.squireBonk, 'Hello! I am Tobias! I notice things!']);
 add('bard', [...K.bardBonk, '♪ A ballad for the brave! ♪']);
+// two-button cut (Dec 13)
+add('king', [...K.kingThrowArm]);
+add('hero', [...K.heroBonked, ...K.heroSeesPop, ...K.heroSeesCarry, ...K.heroSeesFloor, 'LET ME OUT!', 'MY HAIR!']);
+for (const t of K.squirePoint) add('squire', t.replace('{B}', 'GOBLIN'));
+add('minion', ['Good golem!']);
 
 function speakable(t) {
   return t.replace(/♪/g, '').replace(/\*/g, '').replace(/\b([A-Z][A-Z']+)\b/g, (w) => (w.length <= 1 ? w : w[0] + w.slice(1).toLowerCase())).replace(/\bI'Ll\b/g, "I'll").trim();

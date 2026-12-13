@@ -51,6 +51,30 @@ if (mode === 'balance') {
     }
   }
 }
+if (mode === 'realkeys') {
+  // real key presses only: arrows/WASD to move, SPACE to act; the hooks only READ positions (a player's eyes)
+  await page.waitForTimeout(1500); await page.keyboard.press('Space'); await page.waitForTimeout(800);
+  const held = new Set(); const hold = async (k, on) => { if (on && !held.has(k)) { held.add(k); await page.keyboard.down(k); } else if (!on && held.has(k)) { held.delete(k); await page.keyboard.up(k); } };
+  const t0 = Date.now(); let lastMode = '', n = 0;
+  while (Date.now() - t0 < +(process.env.SECS || 120) * 1000) {
+    const s = await ev(() => { const d = __dk, S = d.S; const f = d.flyers.map((f) => [f.land.x, f.land.z, f.T - f.t]).sort((a, b) => a[2] - b[2])[0]; return { mode: S.mode, round: S.round, ix: d.IS.x, iz: d.IS.z, f, carry: S.carry.length, sus: Math.round(S.sus), hp: Math.round(d.H.hp), cone: d.CONE.on, ov: (document.getElementById('overlay').innerText || '').slice(0, 80) }; });
+    if (s.mode !== lastMode) { logs.push(((Date.now() - t0) / 1000).toFixed(1) + 's mode ' + s.mode + ' r' + s.round + ' hp' + s.hp + ' sus' + s.sus + (s.ov ? ' | ' + s.ov.replace(/\s+/g, ' ') : '')); lastMode = s.mode; await shot('rk_' + String(++n).padStart(2, '0') + '_' + s.mode); }
+    if (s.mode === 'cards') { await page.waitForTimeout(1300); await page.keyboard.press('Digit1'); continue; }
+    if (s.mode === 'lose') { await page.waitForTimeout(1500); await page.keyboard.press('KeyR'); continue; }
+    if (s.mode !== 'fight') { for (const k of [...held]) await hold(k, false); await page.waitForTimeout(300); continue; }
+    let tx = -1.0, tz = 1.6;
+    if (s.f && !s.carry) { tx = s.f[0]; tz = s.f[1]; }
+    const dx = tx - s.ix, dz = tz - s.iz, d = Math.hypot(dx, dz);
+    await hold('ArrowLeft', d > 0.3 && dx < -0.2); await hold('ArrowRight', d > 0.3 && dx > 0.2); await hold('ArrowUp', d > 0.3 && dz < -0.2); await hold('ArrowDown', d > 0.3 && dz > 0.2);
+    if (s.carry && d < 0.6) await page.keyboard.press('Space');
+    await page.waitForTimeout(120);
+  }
+  logs.push('end ' + JSON.stringify(await ev(() => { const s = __dk.state(); return [s.mode, s.round, s.stats]; })));
+}
+if (mode === 'phone') {
+  await ev(() => __dk.manual(true)); await ev(() => __dk.advance(1, 12)); await shot('ph_title');
+  await ev(() => { __dk.start('normal'); __dk.round(2); __dk.coneOn(); __dk.autoplay(1, 0.3); }); await ev(() => __dk.advance(14, 12)); await shot('ph_fight');
+}
 fs.writeFileSync(path.join(out, mode + '.log'), logs.join('\n'));
 console.log(logs.join('\n'));
 await browser.close(); process.exit(0);

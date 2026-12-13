@@ -1,21 +1,23 @@
-# The Demon King Has Brittle Bones — design
+# The Demon King Has Brittle Bones — design (two-button cut, 13 Dec 2026)
 
 Theme: "Fragile: protect something that can easily break." The fragile thing is a 900-year-old Demon King who insists on fighting the hero himself.
 
-## Loop (one round)
-- **Whisper** the King's next attack (1 ROAR / 2 SWING / 3 STOMP, or J K L, or click). Each attack hurts the hero and cracks a different bone:
-  - ROAR: 5 dmg, stuns the hero (cancels a look or a power strike), cracks the HEAD.
-  - SWING: 10 dmg, cracks the mace ARM.
-  - STOMP: 16 dmg, cracks both LEGS.
-  - No whisper for a while: the King picks himself ("I NEED NO ADVICE").
-- **Glue**: next to the King, a ring closes on his most cracked bone. SPACE as it meets the bone: PERFECT / GOOD / SPLAT. Glue runs out; the cauldron refills it.
-- **Catch**: a bone at 3 cracks SNAPS and flies. A marker shows where it lands. Stand on it: CAUGHT. Miss: it SHATTERS and costs a spare from the Bone Chest (out of spares = lose).
-- **Pop**: carrying a bone next to the King, SPACE pops it back in. "I MEANT TO DO THAT."
-- **Hide**: the hero LOOKS every few seconds (telegraphed). Stand in the gold circle to raise your cape between his eyes and the mess. Missing bones, bones on the floor and deep cracks raise SUSPICION; full = he notices = lose.
-- Win the round when the hero's HP is gone. Pick 1 of 3 cards. He comes back with a new title and a new trick.
+## Two verbs
+- **Run** (WASD / mouse). Touching a falling bone catches it (one at a time).
+- **SPACE**: next to the King it pops the bone back in; anywhere else (from round 2) it throws the bone at the nearest of hero, squire, bard. A thrown bone hits (12 damage, short stun), then bounces and falls again: catch it or it shatters.
+
+## The loop
+- The King picks his own attacks (ROAR, SWING, STOMP). Each cracks one of his bones; at 3 cracks the bone snaps and flies to a red X. The hero's lunges crack bones too; from round 2 a hurt hero shield-bashes one loose.
+- A bone that hits the floor shatters and costs a spare; the spare (pumpkin head, candlestick arm, chair leg) flies out of the chest and must be caught too. No spare left = OUT OF BONES.
+- The hero's gaze is a yellow cone on the floor that sweeps the room (off while he is stunned, lunging or stuck). Suspicion grows while it sees the King missing a bone, you carrying a bone, or bones in the air; popping a bone inside it is a big jump. Three ?s (100) = THE HERO NOTICED. Outside the gaze suspicion drains.
+- A missing or cracked King hits weakly. Win the round when the hero's HP is gone.
 
 ## Rounds
-1 the Brave (tutorial by play) · 2 the Braver · 3 and His Squire (points at cracks; bonk him with a dash) · 4 Who Read A Book About You (telegraphed power strikes on one bone) · 5 and His Bard (songs double suspicion; bonk the lute) · 6 the Twice-Annoyed · 7 of the Mirror Shield (cover spot moves) · 8 the Final (Again) — all tricks. Win at 8, then Endless.
+1 the Brave (gaze joins after your first pop) · 2 the Braver (throwing) · 3 and His Squire (an orange cone that follows you; throw a bone at him) · 4 Who Read A Book About You (telegraphed power strikes) · 5 and His Bard (his song widens the gaze) · 6 the Twice-Annoyed · 7 of the Mirror Shield (a second cone behind him) · 8 the Final (Again). Win at 8, then Endless.
+
+## Relics and boosts (1 of 3 after each round: two relics, one boost)
+Relics: Boomerang Arm, Skull Cannon, Rib Cage, Cape of Night, Calcium Golem, Ricochet, Hot Bones. Boosts: Spare Femur, Imp Sneakers, Bone Magnet, Slow Gravity Hex, Calcium Smoothie, Pep Talk.
+The hero learns one counter per round from what you did most (a pot helmet against throws, a faster gaze against pops, farther bones, faster sidekicks).
 
 ## Difficulty
-Apprentice (5 spares, slow bones, slow suspicion) · Minion (3 spares) · Royal Physician (2 spares, fast bones).
+Apprentice (5 spares, slow bones, sleepy gaze) · Minion (3 spares) · Royal Physician (2 spares, fast bones, sharp gaze).

@@ -1,0 +1,227 @@
+{
+ "fps": 24,
+ "vp": [
+  1280,
+  720
+ ],
+ "dpr": 1.5,
+ "export": "png",
+ "shots": [
+  {
+   "id": "G1",
+   "seed": 7,
+   "frames": 168,
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.known(); __dk.round(2); __dk.known(); __dk.S.mods.maxC = 99; 'ok'"
+    ],
+    [
+     "adv",
+     6.5,
+     24
+    ],
+    [
+     "eval",
+     "__dk.coneOn(); __dk.H.ph = 1.9; 'ok'"
+    ],
+    [
+     "adv",
+     0.5,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 8,
+     "js": "__dk.snap('armR'); 'ok'"
+    },
+    {
+     "f": 10,
+     "js": "__dk.fetch(); 'ok'"
+    },
+    {
+     "f": 64,
+     "js": "__dk.home(); 'ok'"
+    },
+    {
+     "f": 118,
+     "js": "__dk.actionPress(); 'ok'"
+    },
+    {
+     "f": 124,
+     "js": "__dk.goto(-1.0, 2.8); 'ok'"
+    }
+   ]
+  },
+  {
+   "id": "G2",
+   "seed": 11,
+   "frames": 216,
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.known(); __dk.round(2); __dk.known(); __dk.S.mods.maxC = 99; 'ok'"
+    ],
+    [
+     "adv",
+     6.5,
+     24
+    ],
+    [
+     "eval",
+     "__dk.coneOn(); __dk.H.ph = 1.4; 'ok'"
+    ],
+    [
+     "adv",
+     0.5,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 6,
+     "js": "__dk.snap('legR'); 'ok'"
+    },
+    {
+     "f": 8,
+     "js": "__dk.fetch(); 'ok'"
+    },
+    {
+     "f": 56,
+     "js": "__dk.goto(0.4, 2.5); 'ok'"
+    },
+    {
+     "f": 98,
+     "js": "__dk.throwBone(); 'ok'"
+    },
+    {
+     "f": 116,
+     "js": "__dk.fetch(); 'ok'"
+    },
+    {
+     "f": 150,
+     "js": "__dk.home(); 'ok'"
+    },
+    {
+     "f": 200,
+     "js": "__dk.actionPress(); 'ok'"
+    }
+   ]
+  },
+  {
+   "id": "G3",
+   "seed": 5,
+   "frames": 132,
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.known(); __dk.round(2); __dk.known(); __dk.S.mods.maxC = 99; 'ok'"
+    ],
+    [
+     "adv",
+     6.5,
+     24
+    ],
+    [
+     "eval",
+     "__dk.coneOn(); __dk.H.ph = -1.6; 'ok'"
+    ],
+    [
+     "adv",
+     0.5,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 2,
+     "js": "__dk.snap('armR'); 'ok'"
+    },
+    {
+     "f": 4,
+     "js": "__dk.fetch(); 'ok'"
+    },
+    {
+     "f": 52,
+     "js": "__dk.home(); 'ok'"
+    },
+    {
+     "f": 112,
+     "js": "__dk.actionPress(); 'ok'"
+    }
+   ]
+  },
+  {
+   "id": "G4",
+   "seed": 9,
+   "frames": 72,
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.known(); __dk.round(2); __dk.known(); __dk.S.mods.maxC = 99; 'ok'"
+    ],
+    [
+     "adv",
+     6.5,
+     24
+    ],
+    [
+     "eval",
+     "__dk.coneOn(); __dk.H.ph = 1.9; __dk.relic('boomerang'); __dk.KS.boomT = 0.5; 'ok'"
+    ],
+    [
+     "adv",
+     0.5,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 40,
+     "js": "__dk.fetch(); 'ok'"
+    }
+   ]
+  },
+  {
+   "id": "G0",
+   "seed": 3,
+   "frames": 99,
+   "clean": 0,
+   "setup": [
+    [
+     "eval",
+     "__dk.start('normal'); __dk.known(); __dk.round(2); __dk.known(); __dk.S.mods.maxC = 99; 'ok'"
+    ],
+    [
+     "adv",
+     6.5,
+     24
+    ],
+    [
+     "eval",
+     "__dk.coneOn(); __dk.H.ph = 2.2; 'ok'"
+    ],
+    [
+     "adv",
+     0.5,
+     24
+    ]
+   ],
+   "events": [
+    {
+     "f": 4,
+     "js": "__dk.snap('head'); 'ok'"
+    },
+    {
+     "f": 6,
+     "js": "__dk.fetch(); 'ok'"
+    }
+   ]
+  }
+ ]
+}
