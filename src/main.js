@@ -69,6 +69,8 @@ const CAUL = new THREE.Vector3(-6.0, 0, 3.2), CHEST = new THREE.Vector3(-6.9, 0,
 const BOUNDS = { x0: -7.7, x1: 6.9, z0: -2.7, z1: 4.0 };
 
 const chest = buildChest(scene, CHEST.x, CHEST.z);
+const cauldron = buildCauldron(scene, CAUL.x, CAUL.z); // the King's soup (decor)
+cauldron.sign.visible = false;
 const STATIC = new Set(scene.children); // the room itself (film snapshots export it once)
 let filmMod = null;
 const getFilm = async () => filmMod || (filmMod = (await import('./film.js')).makeFilm({ scene, camera, staticSet: STATIC }));
@@ -291,7 +293,7 @@ function landingSpot(T, from, near) {
     const dist = near === 'king' ? rand(0.3, 1.6) : tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach * (S.round === 1 ? 0.7 : 1));
     tx = cx + Math.cos(a) * dist; tz = cz + Math.sin(a) * dist * 0.8;
     tries++;
-  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || Math.hypot(tx - CHEST.x, tz - CHEST.z) < 1.4 || underUi(tx, tz)) && tries < 40);
+  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || Math.hypot(tx - CHEST.x, tz - CHEST.z) < 1.4 || Math.hypot(tx - CAUL.x, tz - CAUL.z) < 1.4 || underUi(tx, tz)) && tries < 40);
   return [clamp(tx, BOUNDS.x0 + 0.6, BOUNDS.x1 - 0.8), clamp(tz, BOUNDS.z0 + 0.5, BOUNDS.z1 - 0.4)];
 }
 function launch(p, wp, T, tx, tz) {
@@ -787,7 +789,7 @@ function updateImp(dt) {
   // never walk off the screen (narrow windows and phones see less of the room)
   if (!dirCam) { const [sx, sy] = scr(_v2.set(IS.x, 0.4, IS.z)); if (sx < 28 || sx > W() - 28 || sy > WH() - 14) { const [ux, uy] = scr(_v2.set(ox, 0.4, IS.z)); if (!(ux < 28 || ux > W() - 28 || uy > WH() - 14)) IS.x = ox; else { const [vx2, vy2] = scr(_v2.set(IS.x, 0.4, oz)); if (!(vx2 < 28 || vx2 > W() - 28 || vy2 > WH() - 14)) IS.z = oz; else { IS.x = ox; IS.z = oz; } } } }
   // don't walk through the King, the hero or the chest
-  for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CHEST.x, CHEST.z, 1.25]]) {
+  for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CHEST.x, CHEST.z, 1.25], [CAUL.x, CAUL.z, 1.1]]) {
     const dx = IS.x - cx, dz = IS.z - cz, d = Math.hypot(dx, dz);
     if (d < r && d > 0.001) { IS.x = cx + (dx / d) * r; IS.z = cz + (dz / d) * r; }
   }
@@ -894,10 +896,10 @@ function updateGolem(dt) {
   else if (GO.f && flyers.includes(GO.f)) { tx = GO.f.land.x; tz = GO.f.land.z; }
   else {
     GO.f = null;
-    if (GO.cd <= 0) GO.f = flyers.find((f) => Math.hypot(f.land.x - IS.x, f.land.z - IS.z) > 3.2 && Math.hypot(f.land.x - GO.x, f.land.z - GO.z) / 3.6 < f.T - f.t + 0.1) || null;
+    if (GO.cd <= 0) GO.f = flyers.find((f) => (S.carry.length || Math.hypot(f.land.x - IS.x, f.land.z - IS.z) > 3.2) && Math.hypot(f.land.x - GO.x, f.land.z - GO.z) / 4.2 < f.T - f.t + 0.25) || null;
   }
   const dx = tx - GO.x, dz = tz - GO.z, d = Math.hypot(dx, dz);
-  if (d > 0.1) { const sp = Math.min(3.6, d / dt); GO.x += (dx / d) * sp * dt; GO.z += (dz / d) * sp * dt; GO.walk += dt * 12; GO.g.rotation.y = Math.atan2(-dz, dx); }
+  if (d > 0.1) { const sp = Math.min(4.2, d / dt); GO.x += (dx / d) * sp * dt; GO.z += (dz / d) * sp * dt; GO.walk += dt * 12; GO.g.rotation.y = Math.atan2(-dz, dx); }
   if (GO.f && !GO.carry && flyers.includes(GO.f)) {
     const p = GO.f.p; if (p.vel.y < 0 && p.g.position.y < 2.2 && Math.hypot(p.g.position.x - GO.x, p.g.position.z - GO.z) < 0.95) {
       const i = flyers.indexOf(GO.f); GO.f.marker.visible = false; flyers.splice(i, 1); p.state = 'carried'; GO.carry = p; GO.f = null; GO.cd = 12; S.stats.golem++; sfx.catch();
@@ -1257,6 +1259,8 @@ function updateHud() {
 // ---------- world visuals ----------
 function animateWorld(dt) {
   for (const t of arena.torches) { const f = 0.8 + 0.2 * Math.sin(S.rt * 13 + t.ph) + 0.1 * Math.sin(S.rt * 31 + t.ph); t.pl.intensity = 7 * f * (S.mods.relic && S.mods.relic.night ? 0.6 : 1); t.f.scale.set(1, f, 1); }
+  for (const b of cauldron.bub) { b.userData.ph += dt * 0.8; const p = b.userData.ph % 1; b.position.set(b.userData.x, 1.03 + p * 0.25, b.userData.z); b.scale.setScalar(1 - p); }
+  cauldron.fire.scale.y = 0.8 + 0.3 * Math.sin(S.rt * 17);
   drawCones(dt); animateGolem();
 }
 
