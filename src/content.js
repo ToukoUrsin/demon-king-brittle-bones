@@ -1,7 +1,7 @@
 export const DIFFS = {
-  easy: { key: 'easy', name: 'APPRENTICE', blurb: 'Bones fall slowly. 5 spare bones. A sleepy hero.', spares: 5, fly: 1.45, sus: 0.6, heroAtk: 1.25, heroCrack: 0.75, kingCrack: 0.85, hp: 0.85, sweep: 0.8 },
-  normal: { key: 'normal', name: 'MINION', blurb: 'The way the King likes it. 3 spare bones.', spares: 3, fly: 1.3, sus: 0.85, heroAtk: 1, heroCrack: 1, kingCrack: 1, hp: 1.0, sweep: 1 },
-  hard: { key: 'hard', name: 'ROYAL PHYSICIAN', blurb: 'Fast bones, sharp eyes. 2 spare bones.', spares: 2, fly: 0.95, sus: 1.25, heroAtk: 0.85, heroCrack: 1.2, kingCrack: 1.1, hp: 1.0, sweep: 1.2 },
+  easy: { key: 'easy', name: 'APPRENTICE', blurb: 'Bones fall slowly. 5 spare bones for the run. A sleepy hero.', spares: 5, fly: 1.45, sus: 0.6, heroAtk: 1.25, heroCrack: 0.75, kingCrack: 0.85, hp: 0.85, sweep: 0.8 },
+  normal: { key: 'normal', name: 'MINION', blurb: 'The way the King likes it. 3 spare bones for the run.', spares: 3, fly: 1.3, sus: 0.85, heroAtk: 1, heroCrack: 1, kingCrack: 1, hp: 1.0, sweep: 1 },
+  hard: { key: 'hard', name: 'ROYAL PHYSICIAN', blurb: 'Fast bones, sharp eyes. 2 spare bones for the run.', spares: 2, fly: 0.95, sus: 1.25, heroAtk: 0.85, heroCrack: 1.2, kingCrack: 1.1, hp: 1.0, sweep: 1.2 },
 };
 
 // Each round the hero comes back with a new title and a new trick.
@@ -36,7 +36,7 @@ export const CARDS = [
   { id: 'skull', relic: true, n: 'Skull Cannon', t: 'Your throws hit twice as hard. Throw his SKULL: four times, and a long stun.', c: '#f4f0ea', max: 1 },
   { id: 'ribs', relic: true, n: 'Rib Cage', t: 'A hero who lunges gets stuck in the King\'s ribs for 3 s. He can\'t look.', c: '#e8dcc0', max: 1 },
   { id: 'night', relic: true, n: 'Cape of Night', t: 'The throne room goes dark. His gaze is 40% narrower.', c: '#5a3ad0', max: 1 },
-  { id: 'golem', relic: true, n: 'Calcium Golem', t: 'A little golem of spare bones catches a far bone for you every 12 s.', c: '#c8b8a0', max: 1 },
+  { id: 'golem', relic: true, n: 'Calcium Golem', t: 'A little golem of spare bones catches a bone you cannot reach, then rests 12 s.', c: '#c8b8a0', max: 1 },
   { id: 'ricochet', relic: true, n: 'Ricochet', t: 'A thrown bone bounces off the hero and flies back into your hands.', c: '#3dd0ff', max: 1 },
   { id: 'hot', relic: true, n: 'Hot Bones', t: 'Thrown bones set the hero\'s hair on fire.', c: '#ff4a2a', max: 1 },
   { id: 'femur', n: 'Spare Femur', t: '+2 spare bones.', c: '#fff1d6' },

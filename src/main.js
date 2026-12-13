@@ -293,7 +293,8 @@ function landingSpot(T, from, near) {
     const dist = near === 'king' ? rand(0.3, 1.6) : tut ? 2.2 : rand(Math.min(2.2, reach * 0.5), reach * (S.round === 1 ? 0.7 : 1));
     tx = cx + Math.cos(a) * dist; tz = cz + Math.sin(a) * dist * 0.8;
     tries++;
-  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || Math.hypot(tx - CHEST.x, tz - CHEST.z) < 1.4 || Math.hypot(tx - CAUL.x, tz - CAUL.z) < 1.4 || (tz < CAUL.z && tz > CAUL.z - 2.8 && Math.abs(tx - CAUL.x) < 1.9) || underUi(tx, tz)) && tries < 40);
+  } while ((tx < BOUNDS.x0 + 0.6 || tx > BOUNDS.x1 - 0.8 || tz < BOUNDS.z0 + 0.5 || tz > BOUNDS.z1 - 0.4 || Math.hypot(tx - KX, tz - KZ) < 1.8 || Math.hypot(tx - H.x, tz - H.z) < 1.4 || Math.hypot(tx - CHEST.x, tz - CHEST.z) < 1.4 || Math.hypot(tx - CAUL.x, tz - CAUL.z) < 1.9 || (tz < CAUL.z && tz > CAUL.z - 2.8 && Math.abs(tx - CAUL.x) < 2.1) || underUi(tx, tz)) && tries < 40);
+  if (tries >= 40) { tx = KX + 2.6 + rand(-0.6, 0.6); tz = 2.2 + rand(-0.4, 0.4); }
   return [clamp(tx, BOUNDS.x0 + 0.6, BOUNDS.x1 - 0.8), clamp(tz, BOUNDS.z0 + 0.5, BOUNDS.z1 - 0.4)];
 }
 function launch(p, wp, T, tx, tz) {
@@ -747,7 +748,7 @@ function nearKing() { return Math.hypot(IS.x - (KX + 0.4), IS.z - KZ) < 2.8; }
 function actionPress() {
   if (S.mode !== 'fight' || !S.carry.length) return;
   if (nearKing()) popBone();
-  else if (S.round === 1 && !S.endless && (S.startAt || 1) === 1) { if (S.rt - (S.toKingAt || -9) > 3) { S.toKingAt = S.rt; hint('Take it to the <b>King</b> first!', 2.5, 'pop'); } }
+  else if (S.round === 1 && !S.endless && (S.startAt || 1) === 1 && !(S.stats.pops > 0)) { if (S.rt - (S.toKingAt || -9) > 3) { S.toKingAt = S.rt; hint('Take it to the <b>King</b> first!', 2.5, 'pop'); } }
   else throwBone();
 }
 function popBone() {
@@ -764,7 +765,7 @@ function popBone() {
     addSus(-5, 'pop');
     if (p.spare) say('king', LINES.kingSpare[kind(p)]); else if (rng() < 0.7) say('king', pick(LINES.kingPop));
   }
-  if (S.round === 1 && !S.endless && !S.tut.popped) { S.tut.popped = true; S.coneFrom = Math.min(S.coneFrom, S.t + 3.5); }
+  if (S.round === 1 && !S.endless && !S.tut.popped) { S.tut.popped = true; S.coneFrom = Math.min(S.coneFrom, S.t + 3.5); later(9, () => { if (S.mode === 'fight' && !S.tut.thrown && !S.tut.throwHint) { S.tut.throwHint = true; hint('Next bone: press <b>SPACE</b> away from the King to <b>throw</b> it at the hero!', 5, 'throw'); } }); }
 }
 function updateImp(dt) {
   let ix = 0, iz = 0;
@@ -791,7 +792,7 @@ function updateImp(dt) {
   const ox = IS.x, oz = IS.z;
   IS.x = clamp(IS.x + mx * dt, BOUNDS.x0, BOUNDS.x1); IS.z = clamp(IS.z + mz * dt, BOUNDS.z0, BOUNDS.z1);
   // never walk off the screen (narrow windows and phones see less of the room)
-  if (!dirCam) { const [sx, sy] = scr(_v2.set(IS.x, 0.4, IS.z)); if (sx < 28 || sx > W() - 28 || sy > WH() - 14) { const [ux, uy] = scr(_v2.set(ox, 0.4, IS.z)); if (!(ux < 28 || ux > W() - 28 || uy > WH() - 14)) IS.x = ox; else { const [vx2, vy2] = scr(_v2.set(IS.x, 0.4, oz)); if (!(vx2 < 28 || vx2 > W() - 28 || vy2 > WH() - 14)) IS.z = oz; else { IS.x = ox; IS.z = oz; } } } }
+  if (!dirCam) { const M = 64; const [sx, sy] = scr(_v2.set(IS.x, 0.4, IS.z)); if (sx < M || sx > W() - M || sy > WH() - 14) { const [ux, uy] = scr(_v2.set(ox, 0.4, IS.z)); if (!(ux < M || ux > W() - M || uy > WH() - 14)) IS.x = ox; else { const [vx2, vy2] = scr(_v2.set(IS.x, 0.4, oz)); if (!(vx2 < M || vx2 > W() - M || vy2 > WH() - 14)) IS.z = oz; else { IS.x = ox; IS.z = oz; } } } }
   // don't walk through the King, the hero or the chest
   for (const [cx, cz, r] of [[KX, KZ, 1.05], [H.x, H.z, 0.6 * heroScale()], [CHEST.x, CHEST.z, 1.25], [CAUL.x, CAUL.z, 1.1]]) {
     const dx = IS.x - cx, dz = IS.z - cz, d = Math.hypot(dx, dz);
@@ -973,7 +974,7 @@ function retryRound() {
   parts.forEach((p, i) => { attachPart(p, true); clearGlue(p); setSpare(p, s.parts[i].spare); p.cracks = s.parts[i].cracks; if (s.parts[i].state !== 'on') p.state = s.parts[i].state; });
   S.retries = (S.retries || 0) + 1;
   // losing the same round again: one more spare bone each time, and the hero comes back a little weaker
-  S.lossStreak = Math.min(3, (S.lossStreak || 0) + 1); if (S.lossStreak <= 2) S.spares += 1;
+  S.lossStreak = Math.min(3, (S.lossStreak || 0) + 1); S.spares = Math.max(S.spares + 1, S.diff.spares);
   closeOverlay(); clearHint(); musicStart(); setupRound(true);
 }
 function setNight() {
@@ -1194,6 +1195,7 @@ function updateHud() {
     hEl.style.bottom = '';
   }
   $('heroHp').style.width = clamp(H.hp / H.hpMax, 0, 1) * 100 + '%';
+  { const guard = S.mode === 'fight' && H.hp <= 1.01 && r1Guard(); const want = guard ? 'FINISH HIM: POP A BONE BACK IN' : S.heroNameHtml; if (want && $('heroName').dataset.v !== want) { $('heroName').dataset.v = want; if (guard) $('heroName').textContent = want; else $('heroName').innerHTML = want; } }
   $('sus').style.width = S.sus + '%';
   $('susPanel').classList.toggle('hot', S.sus > 66);
   { let best = null; for (const [k, o] of Object.entries(S.why || {})) if (S.rt - o.t < 1.2 && o.v > 0.8 && (!best || o.v > best[1])) best = [k, o.v]; const sw = $('susWhy'); const txt = best && S.mode === 'fight' && S.sus > 4 ? '▲ ' + (WHY_TXT[best[0]] || best[0]) : ''; if (sw.textContent !== txt) sw.textContent = txt; }
