@@ -381,7 +381,7 @@ function sendSpare(p) {
   const [tx, tz] = landingSpot(T, wp);
   launch(p, wp, T, tx, tz);
   sfx.snap(); burst(wp, 8);
-  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.8, 1.2, 0)), '#ffd9a0', 34);
+  floatText(SPARE_NAME[kind(p)] + '!', wp.clone().add(new THREE.Vector3(0.8, 1.6, 0)), '#ffd9a0', 44);
   if (!S.tut.spareHint) { S.tut.spareHint = true; hint('A <b>spare</b> from the chest. Catch it!', 3.5, 'catch', true); }
 }
 
