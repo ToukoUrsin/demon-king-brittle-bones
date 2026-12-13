@@ -765,7 +765,7 @@ function popBone() {
   floatText('POP!', partMid(p), '#7dff6a', 62);
   clearHint('pop');
   if (coneSeesKing()) {
-    addSus(34, 'pop'); S.stats.seen++;
+    addSus(28, 'pop'); S.stats.seen++;
     later(0.25, () => { if (S.mode === 'fight') say('hero', pick(LINES.heroSeesPop), 2); });
     later(0.1, () => floatText('HE SAW THAT!', new THREE.Vector3(H.x, 3.9 * heroScale(), H.z), '#ff6a3a', 40));
   } else {
@@ -841,7 +841,7 @@ function updateCones(dt) {
   const sweep = (d.sweep || 0.5) * S.diff.sweep * (S.learn.soon ? 1.15 : 1);
   CONE.on = fighting && !busy && S.t >= S.coneFrom;
   // when his gaze catches something odd he stares at it for a moment
-  if (CONE.on || fighting) H.ph += dt * sweep * (CONE.alarm > 0.5 ? 0.35 : 1);
+  if (CONE.on || fighting) H.ph += dt * sweep * (CONE.alarm > 0.5 ? 0.5 : 1);
   CONE.x = H.x - 0.2; CONE.z = H.z;
   CONE.ang = Math.PI + 1.1 * Math.sin(H.ph);
   CONE.w = (d.cone || 0.27) * night * bard;
@@ -858,8 +858,8 @@ function updateCones(dt) {
   for (const c of CONES) {
     if (!c.on) { c.alarm = 0; continue; }
     let r = 0;
-    if (missing.length && (inCone(c, KX + 0.3, KZ) || inCone(c, KX + 0.9, KZ + 0.6))) { r += missing.some((p) => kind(p) === 'head') ? 30 : 22; why = why || 'missing'; line = line || 'missing'; }
-    if (S.carry.length && inCone(c, IS.x, IS.z)) { r += 16; why = why || (c === SQCONE ? 'squire' : 'carry'); line = line || 'carry'; }
+    if (missing.length && (inCone(c, KX + 0.3, KZ) || inCone(c, KX + 0.9, KZ + 0.6))) { r += missing.some((p) => kind(p) === 'head') ? 24 : 17; why = why || 'missing'; line = line || 'missing'; }
+    if (S.carry.length && inCone(c, IS.x, IS.z)) { r += 13; why = why || (c === SQCONE ? 'squire' : 'carry'); line = line || 'carry'; }
     for (const f of flyers) if (inCone(c, f.p.g.position.x, f.p.g.position.z)) { r += 4; why = why || 'flying'; }
     if (c === SQCONE) r *= 0.4;
     c.alarm = damp(c.alarm, r > 0 ? 1 : 0, 10, dt);
@@ -868,7 +868,7 @@ function updateCones(dt) {
   if (rate > 0) {
     addSus(rate * dt * S.diff.sus, why);
     if (line && S.rt - (S.seenLineAt || -9) > 4) { S.seenLineAt = S.rt; if (line === 'missing') say('hero', pick(LINES.heroSees.missing), 2); else say(SQCONE.alarm > 0.5 ? 'squire' : 'hero', SQCONE.alarm > 0.5 ? pick(LINES.squirePoint).replace('{B}', 'GOBLIN') : pick(LINES.heroSeesCarry), 2); if (SQCONE.alarm > 0.5) { SQS.ai = 'point'; SQS.t = 1.2; } }
-  } else S.sus = Math.max(0, S.sus - 2.5 * dt);
+  } else S.sus = Math.max(0, S.sus - 3.2 * dt);
   if (SQS.ai === 'point') { SQS.t -= dt; if (SQS.t <= 0) SQS.ai = 'idle'; }
   if (CONE.on && !S.tut.coneHint) { S.tut.coneHint = true; hint('His <b>gaze</b>! Never let it see a missing bone.', 5, 'cone', true); }
 }
