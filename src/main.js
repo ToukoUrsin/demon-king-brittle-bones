@@ -468,7 +468,8 @@ function resolveAttack() {
   const sp = spareOf(a); if (sp) dmg *= SPARE_FX[sp].dmg;
   // a King in one piece hits hard; a missing or badly cracked bone makes him weak
   const whole = kingWhole(); dmg *= S.round === 1 ? 0.6 + 0.4 * whole : 0.35 + 0.65 * whole;
-  if (S.round >= 2) dmg *= 0.75;
+  // from round 2 the King's own blows only wear the hero down slowly: your thrown bones finish him
+  if (S.round >= 2) dmg *= 0.3;
   if (S.round >= 3) dmg *= 0.9;
   if (S.round === 1 && !S.endless) dmg *= 0.8;
   const kc = S.diff.kingCrack * S.mods.kingCrack;
@@ -495,6 +496,7 @@ function resolveAttack() {
     if (sp) { wave(KX + 0.6, KZ + 0.4, 0xb07a3a, 8, 0.7); floatText('CREAK... BOOM!', new THREE.Vector3(H.x, 4.4, H.z), '#e0b070', 34); }
   }
   if (!heroTargetable()) return;
+  S.stats.dmgKing = (S.stats.dmgKing || 0) + dmg;
   hurtHero(dmg);
   // a hurt hero answers with a shield bash that knocks one bone loose: there is always a catch
   if (S.round >= 2 && H.hp > 0) { const fr = H.hp / H.hpMax; for (const th of (S.round >= 7 ? [0.6, 0.3] : [0.5])) if (fr <= th && !(S.bashed || []).includes(th)) { (S.bashed = S.bashed || []).push(th); later(0.6, shieldBash); } }
@@ -567,12 +569,13 @@ function hitWith(o) {
   sfx.bonk(); burst(at, 10); S.shake = Math.max(S.shake, 0.3);
   if (o.target === 'hero' && heroTargetable()) {
     const skull = S.mods.relic.skull && o.by !== 'king';
-    let dmg = o.by === 'king' ? 22 * S.mods.kingDmg : 18 * S.mods.throwDmg * (skull ? (head ? 4 : 2) : 1) * (S.learn.helmet ? 0.7 : 1);
+    let dmg = o.by === 'king' ? 12 * S.mods.kingDmg : 26 * S.mods.throwDmg * (skull ? (head ? 4 : 2) : 1) * (S.learn.helmet ? 0.7 : 1);
     floatText(o.by === 'king' ? 'ARM-ERANG!' : skull && head ? 'SKULL CANNON!' : 'BONK!', at.clone().add(new THREE.Vector3(0, 2.0, 0)), '#ffd23a', 40);
     if (o.by !== 'king') S.stats.hits++;
     if (S.mods.relic.hot && o.by !== 'king') { H.burn = 3; floatText('HOT!', at.clone().add(new THREE.Vector3(0.6, 2, 0)), '#ff7a2a', 34); }
     later(0.3, () => { if (S.mode === 'fight') say('hero', pick(LINES.heroBonked), 1.8); });
     stunHero(o.by === 'king' ? 1.4 : skull && head ? 3 : 1.1, true);
+    if (o.by === 'king') S.stats.dmgArm = (S.stats.dmgArm || 0) + dmg; else S.stats.dmgThrow = (S.stats.dmgThrow || 0) + dmg;
     hurtHero(dmg);
     if (S.mode !== 'fight') { p.state = 'shattered'; p.g.visible = false; return; }
   } else if (o.target === 'squire' && SQS.on) {
@@ -712,7 +715,7 @@ function updateHero(dt) {
       h.power = null; h.ai = 'back'; h.t = 0.35;
     }
   } else if (h.ai === 'trapped') {
-    h.x = damp(h.x, KX + 1.7, 10, dt); h.hp -= 4 * dt; h.flash = Math.max(h.flash, 0.25);
+    h.x = damp(h.x, KX + 1.7, 10, dt); h.hp -= 2 * dt; h.flash = Math.max(h.flash, 0.25);
     if (h.hp <= 0) { if (r1Guard()) h.hp = 1; else { winRound(); return; } }
     if (h.t <= 0) { h.ai = 'back'; h.t = 0.4; }
   } else if (h.ai === 'back' || h.ai === 'stagger') {
@@ -850,7 +853,7 @@ function updateCones(dt) {
   CONE.on = fighting && !busy && S.t >= S.coneFrom;
   // when his gaze catches something odd he stares at it for a moment
   // the longer a round drags on, the more impatient his eyes get (throwing bones at him ends rounds sooner)
-  const rt = S.t - (S.roundStartT || S.t); S.impatience = S.round === 1 && !S.endless ? 1 : Math.min(1.7, 1 + Math.max(0, rt - 30) * 0.02);
+  const rt = S.t - (S.roundStartT || S.t); S.impatience = S.round === 1 && !S.endless ? 1 : Math.min(2.3, 1 + Math.max(0, rt - 30) * 0.02);
   if (CONE.on || fighting) H.ph += dt * sweep * S.impatience * (CONE.alarm > 0.5 ? 0.5 : 1);
   if (d.jumpy && CONE.on) { H.jumpT = (H.jumpT ?? 2) - dt; if (H.jumpT <= 0) { H.jumpT = rand(1.4, 2.4); H.ph += rand(1.0, 2.2) * (rng() < 0.5 ? -1 : 1); } }
   CONE.x = H.x - 0.2; CONE.z = H.z;

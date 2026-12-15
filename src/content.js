@@ -33,7 +33,7 @@ export const ATTACKS = [
 // relics change the King's body (and how you play); boosts are plain help
 export const CARDS = [
   { id: 'boomerang', relic: true, n: 'Boomerang Arm', t: 'Every 10 s the King THROWS his arm at the hero. Catch it on the way back.', c: '#ff9a3a', max: 1 },
-  { id: 'skull', relic: true, n: 'Skull Cannon', t: 'Your throws hit twice as hard. Throw his SKULL: four times, and a long stun.', c: '#f4f0ea', max: 1 },
+  { id: 'skull', relic: true, n: 'Skull Cannon', t: 'Your throws hit twice as hard. Throw his SKULL for a huge hit and a long stun.', c: '#f4f0ea', max: 1 },
   { id: 'ribs', relic: true, n: 'Rib Cage', t: 'A hero who lunges gets stuck in the King\'s ribs for 3 s. He can\'t look.', c: '#e8dcc0', max: 1 },
   { id: 'night', relic: true, n: 'Cape of Night', t: 'The throne room goes dark. His gaze is 40% narrower.', c: '#5a3ad0', max: 1 },
   { id: 'golem', relic: true, n: 'Calcium Golem', t: 'A little golem of spare bones catches a bone you cannot reach, then rests 12 s.', c: '#c8b8a0', max: 1 },

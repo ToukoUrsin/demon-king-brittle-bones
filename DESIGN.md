@@ -4,7 +4,7 @@ Theme: "Fragile: protect something that can easily break." The fragile thing is 
 
 ## Two verbs
 - **Run** (WASD / mouse). Touching a falling bone catches it (one at a time).
-- **SPACE**: next to the King it pops the bone back in; anywhere else (from round 2) it throws the bone at the nearest of hero, squire, bard. A thrown bone hits (12 damage, short stun), then bounces and falls again: catch it or it shatters.
+- **SPACE**: next to the King it pops the bone back in; anywhere else (from round 2) it throws the bone at the nearest of hero, squire, bard. A thrown bone hits (26 damage, short stun; from round 2 the King's own blows do only 30%, so throws finish rounds), then bounces and falls again: catch it or it shatters.
 
 ## The loop
 - The King picks his own attacks (ROAR, SWING, STOMP). Each cracks one of his bones; at 3 cracks the bone snaps and flies to a red X. The hero's lunges crack bones too; from round 2 a hurt hero shield-bashes one loose.

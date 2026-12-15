@@ -45,9 +45,9 @@ if (mode === 'balance') {
           else if (m === 'lose' && document.getElementById('overlay').innerHTML) { res.push('L' + d.S.round + '(' + Math.round(d.S.t - tR) + 's,' + d.S.loseReason + ')'); losses++; lossesHere++; if (lossesHere > 4 || losses > 14) break; d.retry(); tR = d.S.t; }
           else if (m === 'victory') { res.push('VICTORY'); break; }
         }
-        return { res: res.join(' '), stats: d.S.stats };
+        return { res: res.join(' '), stats: d.S.stats, relics: Object.keys(d.S.mods.relic||{}).join('+') };
       }, [diff, skill, throwP, seed, ign]);
-      logs.push(c + ' seed' + seed + ': ' + r.res + ' | catches ' + r.stats.catches + ' pops ' + r.stats.pops + ' throws ' + r.stats.throws + ' hits ' + r.stats.hits + ' shatters ' + r.stats.shatters + ' seen ' + r.stats.seen);
+      logs.push(c + ' seed' + seed + ': ' + r.res + ' | catches ' + r.stats.catches + ' pops ' + r.stats.pops + ' throws ' + r.stats.throws + ' hits ' + r.stats.hits + ' shatters ' + r.stats.shatters + ' seen ' + r.stats.seen + ' dmgKing ' + Math.round(r.stats.dmgKing||0) + ' dmgThrow ' + Math.round(r.stats.dmgThrow||0) + ' dmgArm ' + Math.round(r.stats.dmgArm||0) + ' relics ' + (r.relics||''));
     }
   }
 }
