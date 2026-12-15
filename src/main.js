@@ -325,7 +325,8 @@ function snapPart(p, src) {
   launch(p, wp, T, tx, tz);
   sfx.snap(); S.shake = Math.max(S.shake, 0.5);
   burst(wp, 14);
-  if (!S.quietSnap) floatText('SNAP!', wp.clone().add(new THREE.Vector3(0, 0.6, 0)), '#ffe14a', 62);
+  if (!S.quietSnap && !S.tut.firstSnap) floatText('SNAP!', wp.clone().add(new THREE.Vector3(0, 0.6, 0)), '#ffe14a', 62);
+  S.lastSnapT = S.t;
   const first = !S.tut.firstSnap; S.tut.firstSnap = true;
   slowmo(first ? 1.1 : 0.35, first ? 0.3 : 0.5);
   S.punch = first ? 0.7 : 0.15; S.punchAt.copy(wp);
@@ -467,7 +468,8 @@ function resolveAttack() {
   const sp = spareOf(a); if (sp) dmg *= SPARE_FX[sp].dmg;
   // a King in one piece hits hard; a missing or badly cracked bone makes him weak
   const whole = kingWhole(); dmg *= S.round === 1 ? 0.6 + 0.4 * whole : 0.35 + 0.65 * whole;
-  if (S.round >= 3) dmg *= 0.85;
+  if (S.round >= 2) dmg *= 0.75;
+  if (S.round >= 3) dmg *= 0.9;
   if (S.round === 1 && !S.endless) dmg *= 0.8;
   const kc = S.diff.kingCrack * S.mods.kingCrack;
   if (a.key === 'roar') {
@@ -516,7 +518,7 @@ function updateKing(dt) {
     k.boomT -= dt;
     if (k.boomT <= 0 && k.ai === 'choose' && heroTargetable() && (PART.armR.state === 'on' || PART.armL.state === 'on')) { k.boomT = 10; kingThrowsArm(); return; }
   }
-  if (k.ai === 'choose') { k.chooseT += dt; if (k.chooseT > kingPause()) kingPick(); }
+  if (k.ai === 'choose') { k.chooseT += dt; if (k.chooseT > kingPause()) { kingPick(); if (KS.attack && KS.attack.key === 'swing' && S.t - (S.lastSnapT ?? S.roundStartT ?? 0) > 14 && !flyers.length && !S.carry.length) KS.forceSnap = true; } }
   else if (k.ai === 'windup') { if (k.t <= 0) { k.ai = 'strike'; k.t = 0.18; } }
   else if (k.ai === 'strike') { if (k.t <= 0) { resolveAttack(); k.ai = 'recover'; k.t = 0.55; } }
   else if (k.ai === 'recover') { if (k.t <= 0) { k.ai = 'choose'; k.chooseT = 0; k.attack = null; } }
@@ -565,7 +567,7 @@ function hitWith(o) {
   sfx.bonk(); burst(at, 10); S.shake = Math.max(S.shake, 0.3);
   if (o.target === 'hero' && heroTargetable()) {
     const skull = S.mods.relic.skull && o.by !== 'king';
-    let dmg = o.by === 'king' ? 22 * S.mods.kingDmg : 14 * S.mods.throwDmg * (skull ? (head ? 4 : 2) : 1) * (S.learn.helmet ? 0.7 : 1);
+    let dmg = o.by === 'king' ? 22 * S.mods.kingDmg : 18 * S.mods.throwDmg * (skull ? (head ? 4 : 2) : 1) * (S.learn.helmet ? 0.7 : 1);
     floatText(o.by === 'king' ? 'ARM-ERANG!' : skull && head ? 'SKULL CANNON!' : 'BONK!', at.clone().add(new THREE.Vector3(0, 2.0, 0)), '#ffd23a', 40);
     if (o.by !== 'king') S.stats.hits++;
     if (S.mods.relic.hot && o.by !== 'king') { H.burn = 3; floatText('HOT!', at.clone().add(new THREE.Vector3(0.6, 2, 0)), '#ff7a2a', 34); }
@@ -769,7 +771,7 @@ function popBone() {
   floatText('POP!', partMid(p), '#7dff6a', 62);
   clearHint('pop');
   if (coneSeesKing()) {
-    addSus(28, 'pop'); S.stats.seen++;
+    addSus(40, 'pop'); S.stats.seen++;
     later(0.25, () => { if (S.mode === 'fight') say('hero', pick(LINES.heroSeesPop), 2); });
     later(0.1, () => floatText('HE SAW THAT!', new THREE.Vector3(H.x, 3.9 * heroScale(), H.z), '#ff6a3a', 40));
   } else {
@@ -845,7 +847,9 @@ function updateCones(dt) {
   const sweep = (d.sweep || 0.5) * S.diff.sweep * (S.learn.soon ? 1.15 : 1);
   CONE.on = fighting && !busy && S.t >= S.coneFrom;
   // when his gaze catches something odd he stares at it for a moment
-  if (CONE.on || fighting) H.ph += dt * sweep * (CONE.alarm > 0.5 ? 0.5 : 1);
+  // the longer a round drags on, the more impatient his eyes get (throwing bones at him ends rounds sooner)
+  const rt = S.t - (S.roundStartT || S.t); S.impatience = S.round === 1 && !S.endless ? 1 : Math.min(1.7, 1 + Math.max(0, rt - 30) * 0.02);
+  if (CONE.on || fighting) H.ph += dt * sweep * S.impatience * (CONE.alarm > 0.5 ? 0.5 : 1);
   if (d.jumpy && CONE.on) { H.jumpT = (H.jumpT ?? 2) - dt; if (H.jumpT <= 0) { H.jumpT = rand(1.4, 2.4); H.ph += rand(1.0, 2.2) * (rng() < 0.5 ? -1 : 1); } }
   CONE.x = H.x - 0.2; CONE.z = H.z;
   CONE.ang = Math.PI + 1.1 * Math.sin(H.ph);
@@ -875,7 +879,7 @@ function updateCones(dt) {
     if (line && S.rt - (S.seenLineAt || -9) > 4) { S.seenLineAt = S.rt; if (line === 'missing') say('hero', pick(LINES.heroSees.missing), 2); else say(SQCONE.alarm > 0.5 ? 'squire' : 'hero', SQCONE.alarm > 0.5 ? pick(LINES.squirePoint).replace('{B}', 'GOBLIN') : pick(LINES.heroSeesCarry), 2); if (SQCONE.alarm > 0.5) { SQS.ai = 'point'; SQS.t = 1.2; } }
   } else S.sus = Math.max(0, S.sus - 3.2 * dt);
   if (SQS.ai === 'point') { SQS.t -= dt; if (SQS.t <= 0) SQS.ai = 'idle'; }
-  if (CONE.on && !S.tut.coneHint) { S.tut.coneHint = true; hint('His <b>gaze</b>! Never let it see a missing bone.', 5, 'cone', true); }
+  if (CONE.on && !S.tut.coneHint && missing.length) { S.tut.coneHint = true; hint('His <b>gaze</b>! Never let it see a missing bone.', 5, 'cone', true); }
 }
 function drawCones(dt) {
   for (const c of CONES) {
@@ -995,7 +999,7 @@ function setNight() {
   hemi.intensity = n ? 0.75 : 1.4; sun.intensity = n ? 1.1 : 2.3;
 }
 function setupRound(retry) {
-  S.bashed = []; S.r1Bounces = 0;
+  S.bashed = []; S.r1Bounces = 0; S.lastSnapT = S.t;
   if (!retry) snapRound();
   clearTalk();
   timers.length = 0; clearHint(); S.stats0 = Object.assign({}, S.stats); S.roundAt = S.rt; setMood(S.round); setNight();
@@ -1256,7 +1260,7 @@ function updateHud() {
   else pt.style.display = 'none';
   // catch tags over landing markers
   for (let i = 0; i < 3; i++) {
-    const t = markEl('catch' + i, 'tag'); const f = flyers[i];
+    const t = markEl('catch' + i, 'tag'); const f = i === 0 ? flyers.slice().sort((a, b) => (a.T - a.t) - (b.T - b.t))[0] : null;
     if (f && S.mode === 'fight') { t.className = 'tag'; t.style.fontSize = '18px'; t.textContent = 'CATCH!'; const stack = flyers.slice(0, i).filter((o) => Math.hypot(o.land.x - f.land.x, o.land.z - f.land.z) < 1.6).length; placeEl(t, f.land.clone().add(new THREE.Vector3(0, 0.5 + stack * 0.9, 0))); }
     else t.style.display = 'none';
   }
@@ -1392,7 +1396,7 @@ function botMove2() {
   if (f && !S.carry.length) { bot.plan = 'catch'; return go(f.land.x, f.land.z, 0.2); }
   if (S.carry.length) {
     // keep the bone out of the gaze; go to the King's side and wait for the gaze to pass
-    if (bot.skill > 0.7 && anyConeSees(IS.x, IS.z)) { bot.plan = 'dodge'; return go(IS.x - 1.5, IS.z + 1.2, 0.2); }
+    if (bot.skill > 0.7 && !bot.ignoreGaze && anyConeSees(IS.x, IS.z)) { bot.plan = 'dodge'; return go(IS.x - 1.5, IS.z + 1.2, 0.2); }
     bot.plan = 'pop'; return go(KX + 1.4, 1.5, 0.4);
   }
   bot.plan = 'tend'; return go(KX + 1.2, 2.6, 0.4);
@@ -1402,7 +1406,7 @@ function botAct(dt) {
   bot.pressCd -= dt;
   if (bot.skill < 0) { if (bot.pressCd <= 0) { actionPress(); bot.pressCd = rand(0.15, 0.5); } return; }
   if (!S.carry.length || bot.pressCd > 0) return;
-  if (nearKing() && (!coneSeesKing() || bot.skill < 0.7 || S.sus < 20)) { actionPress(); bot.pressCd = 0.25; return; }
+  if (nearKing() && (bot.ignoreGaze || !coneSeesKing() || bot.skill < 0.7)) { actionPress(); bot.pressCd = 0.25; return; }
   if (!nearKing() && bot.throwP > 0 && rng() < bot.throwP * dt) { actionPress(); bot.pressCd = 0.4; }
 }
 

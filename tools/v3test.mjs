@@ -33,10 +33,10 @@ if (mode === 'balance') {
   const cfgs = (process.env.CFG || 'easy:1:0.3,easy:0.5:0.1,easy:-1:0,easy:0:0,normal:1:0.3,normal:0.5:0.1,normal:-1:0,hard:1:0.3,hard:0.5:0.1').split(',');
   const seeds = (process.env.SEEDS || '11,22,33').split(',').map(Number);
   for (const c of cfgs) {
-    const [diff, skill, throwP] = c.split(':');
+    const [diff, skill, throwP, ign] = c.split(':');
     for (const seed of seeds) {
-      const r = await ev(([diff, skill, throwP, seed]) => {
-        const d = window.__dk; d.start(diff); d.seed(seed); d.autoplay(+skill, +throwP);
+      const r = await ev(([diff, skill, throwP, seed, ign]) => {
+        const d = window.__dk; d.start(diff); d.seed(seed); d.autoplay(+skill, +throwP); d.bot.ignoreGaze = ign === 'i';
         const res = []; let tR = d.S.t, losses = 0, lossesHere = 0;
         for (let i = 0; i < 2 * 60 * 40; i++) {
           d.sim(0.5);
@@ -46,7 +46,7 @@ if (mode === 'balance') {
           else if (m === 'victory') { res.push('VICTORY'); break; }
         }
         return { res: res.join(' '), stats: d.S.stats };
-      }, [diff, skill, throwP, seed]);
+      }, [diff, skill, throwP, seed, ign]);
       logs.push(c + ' seed' + seed + ': ' + r.res + ' | catches ' + r.stats.catches + ' pops ' + r.stats.pops + ' throws ' + r.stats.throws + ' hits ' + r.stats.hits + ' shatters ' + r.stats.shatters + ' seen ' + r.stats.seen);
     }
   }
