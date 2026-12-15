@@ -431,7 +431,7 @@ function slowmo(real, scale) { S.slowLeft = Math.max(S.slowLeft, real); S.timeSc
 const WHY_TXT = { missing: 'he SEES a missing bone!', carry: 'he SEES you carrying a bone!', pop: 'he SAW you pop it in!', flying: 'he SEES a flying bone!', shatter: 'a bone shattered!', squire: 'the squire is watching you!' };
 function addSus(v, why) {
   if (S.mode !== 'fight') return;
-  if (v > 0) v *= (S.round === 1 && !S.endless ? 0.7 : 1) * (1 - 0.08 * (S.lossStreak || 0));
+  if (v > 0) v *= (S.endless ? 1 : S.round === 1 ? 0.55 : S.round === 2 ? 0.8 : 1) * (1 - 0.08 * (S.lossStreak || 0));
   if (v > 0 && why) { const w = (S.why = S.why || {}); const o = w[why]; w[why] = { v: (o && S.rt - o.t < 1.2 ? o.v : 0) + v, t: S.rt }; }
   S.sus = clamp(S.sus + v, 0, 100);
   if (S.sus >= 100) lose('sus');
@@ -1023,7 +1023,7 @@ function setupRound(retry) {
   S.coneFrom = S.t + (S.round === 1 && !S.endless ? 3 : 4);
   S.mode = 'fight'; S.modeT = 0; S.roundStartT = S.t;
   dressHero(d);
-  $('heroName').innerHTML = S.heroNameHtml = '<span class="rw">ROUND </span><span class="rs">R</span>' + S.round + ' · ' + d.name.toUpperCase();
+  $('heroName').innerHTML = S.heroNameHtml = 'ROUND ' + S.round + ' · ' + d.name.toUpperCase();
   later(2.1, () => say('hero', (S.startAt > 1 && /^Five times/.test(d.intro)) ? "I'm BACK. I've been doing push-ups." : d.intro, 3.2));
   later(3.5, () => say('king', d.king, 3));
   if (S.round === 3) later(4.2, () => say('squire', 'Hello! I am Tobias! I notice things!', 2.6));
@@ -1331,7 +1331,6 @@ addEventListener('keydown', (e) => {
     if (['ArrowLeft', 'KeyA', 'ArrowUp', 'KeyW'].includes(e.code)) { titleSel = order[Math.max(0, order.indexOf(titleSel) - 1)]; showTitle(); }
     else if (['ArrowRight', 'KeyD', 'ArrowDown', 'KeyS'].includes(e.code)) { titleSel = order[Math.min(2, order.indexOf(titleSel) + 1)]; showTitle(); }
     else if (e.code === 'Space' || e.code === 'Enter') startRun(titleSel, titleRound);
-    else if (e.code === 'KeyR') { const rs = [1, 3, 5, 7]; titleRound = rs[(rs.indexOf(titleRound) + 1) % rs.length]; showTitle(); }
     return;
   }
   if (m === 'fight') {

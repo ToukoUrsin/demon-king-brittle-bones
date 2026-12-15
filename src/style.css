@@ -179,3 +179,5 @@ body.selfc #hint.top{transform:translateX(-50%)}
 
 #gluePanel.r1>.lbl:first-child,#gluePanel.r1>.bar{display:none}
 #sparesLbl{white-space:normal}
+#susWhy{position:relative;z-index:30;text-shadow:0 2px 0 #000,0 0 6px #000}
+.bubble{z-index:5}

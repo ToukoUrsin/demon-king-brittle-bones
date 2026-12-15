@@ -10,7 +10,7 @@ Trailer: https://youtu.be/gbVKQqxdTtA (its close-ups are path-traced renders of 
 - WASD / arrows: run (or hold the left mouse button to run to the cursor)
 - SPACE (or right-click): next to the King, pop the bone you carry back in; anywhere else (once you have popped your first bone), throw it at the hero
 - M mute, P pause
-- Title screen: R (or click) picks a start round (1, 3, 5 or 7). After a loss: R retries the round with your relics, N starts a new run
+- Title screen: click a start round (1, 3, 5 or 7). After a loss: R retries the round with your relics, N starts a new run
 
 ## Build
 ```
