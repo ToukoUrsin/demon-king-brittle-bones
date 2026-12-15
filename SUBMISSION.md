@@ -15,7 +15,7 @@ Two buttons: run, and SPACE.
 - **Catch.** A bone that snaps flies across the throne room. Stand on the red X before it lands. A bone that hits the floor shatters.
 - **SPACE next to the King** pops it back in. "I MEANT TO DO THAT." Round 1 ends only once you have done this.
 - **His gaze.** Sir Brannoc's eyes sweep the room as a yellow cone. If it falls on the King while a bone is missing, or on you with a bone in your hands, he gets suspicious: ? then ?? then ???. A shattered bone makes him suspicious too. Fill his suspicion bar and he knows.
-- **SPACE away from the King** (once you have popped your first bone) throws the bone at the hero instead. From round 2 the King's own blows barely scratch the hero: your thrown bones are what finish him. A hit stuns him, and his eyes follow the bone to where it lands, a moment to pop another bone in unseen. Then catch that one too.
+- **SPACE away from the King** (once you have popped your first bone) throws the bone at the hero instead. From round 2 the King's own blows wear the hero down only slowly; thrown bones finish him much faster. A hit stuns him, and his eyes follow the bone to where it lands, a moment to pop another bone in unseen. Then catch that one too.
 - Lost a bone for good? A spare flies out of the chest: a pumpkin head, a candlestick arm or a chair leg. Catch that one too.
 
 ## Relics
