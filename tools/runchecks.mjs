@@ -8,7 +8,7 @@ let i = 0; const out = [];
 for (const s of snips) {
   i++; const page = ctx ? await ctx.newPage() : await browser.newPage({ viewport: { width: 1280, height: 720 } }); if (ctx) await page.setViewportSize({ width: 1280, height: 720 }); const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
-  await page.goto(url + (url.includes('?') ? '&' : '?') + 'debug=dk45'); await page.waitForFunction(() => window.__dk, null, { timeout: 60000 }); await page.waitForTimeout(800);
+  await page.goto(url + (url.includes('?') ? '&' : '?') + 'debug=dk45', { waitUntil: 'domcontentloaded', timeout: 90000 }); await page.waitForFunction(() => window.__dk, null, { timeout: 60000 }); await page.waitForTimeout(800);
   let r; try { r = await page.evaluate(s); } catch (e) { r = 'ERROR ' + e.message.split('\n')[0]; }
   out.push('#' + i + ' ' + s.slice(0, 70) + '...\n   -> ' + JSON.stringify(r) + (errs.length ? '  pageerrors: ' + errs.join(' | ') : ''));
   await page.close();

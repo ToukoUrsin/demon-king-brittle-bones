@@ -586,6 +586,8 @@ function hitWith(o) {
   const T = (o.by === 'king' ? 1.25 : 1.15) * (S.diff.fly / 1.3) / S.mods.fall;
   const [tx, tz] = landingSpot(T, at, o.by === 'king' ? 'king' : null);
   launch(p, at.clone(), T, tx, tz);
+  // a bone flying past his nose: his eyes follow it to where it lands (a window to pop in another bone unseen)
+  if (o.target === 'hero' && o.by !== 'king') { H.stare = { x: tx, z: tz, until: S.t + T + 1.8 }; if (!S.tut.stareHint) { S.tut.stareHint = true; later(1.2, () => hint('His eyes follow the bone: <b>pop</b> one in now!', 3.5, 'stare', true)); } }
 }
 
 function animateKing(dt) {
@@ -853,6 +855,7 @@ function updateCones(dt) {
   if (d.jumpy && CONE.on) { H.jumpT = (H.jumpT ?? 2) - dt; if (H.jumpT <= 0) { H.jumpT = rand(1.4, 2.4); H.ph += rand(1.0, 2.2) * (rng() < 0.5 ? -1 : 1); } }
   CONE.x = H.x - 0.2; CONE.z = H.z;
   CONE.ang = Math.PI + 1.1 * Math.sin(H.ph);
+  if (H.stare && S.t < H.stare.until) CONE.ang = Math.atan2(H.stare.z - CONE.z, H.stare.x - CONE.x);
   CONE.w = (d.cone || 0.27) * night * bard;
   // the mirror shield sees what is behind him
   CONE2.on = CONE.on && !!d.mirror;
@@ -1006,7 +1009,7 @@ function setupRound(retry) {
   const d = H.def = roundDef(S.round);
   if (!retry) S.lossStreak = 0;
   H.hpMax = H.hp = Math.round(d.hp * S.diff.hp * (1 - 0.05 * (S.lossStreak || 0)));
-  H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lastStunAt = -99; H.n = 0; H.flash = 0; H.burn = 0; H.ph = rand(-0.6, 0.6); H.ribAt = -99;
+  H.x = 9.4; H.z = 0.2; H.y = 0; H.vy = 0; H.ai = 'enter'; H.t = 0; H.power = null; H.stunT = 0; H.lastStunAt = -99; H.n = 0; H.flash = 0; H.burn = 0; H.ph = rand(-0.6, 0.6); H.ribAt = -99; H.stare = null;
   HE.rig.rotation.set(0, 0, 0);
   KS.ai = 'wait'; KS.attack = null; KS.n = 0; KS.forceSnap = false; KS.boomT = 7;
   SQS.on = !!d.squire; SQS.stunT = 0; SQS.ai = 'idle'; SQS.t = rand(6, 8); SQCONE.ang = Math.PI;
@@ -1086,7 +1089,7 @@ function lose(reason) {
   if (reason === 'sus') { say('hero', LINES.heroNoticed, 4); later(1.0, () => say('king', '...MINION. WHAT DID YOU DO.', 3)); }
   else { say('king', 'MINION... I AM OUT OF BONES.', 4); later(1.0, () => say('hero', 'Is the Dark Lord... a pile?', 3)); }
   saveBest();
-  later(2.2, showLose);
+  later(0.9, showLose);
 }
 
 function saveBest() {
